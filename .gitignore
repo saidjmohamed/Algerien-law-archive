@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+drive_test_*/
+sample_src/
+sample_dest/
+*.bak*
