@@ -49,7 +49,7 @@ from datetime import datetime
 from pathlib import Path
 
 APP_NAME = "منظّم أرشيف مكتب المحاماة"
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 
 # Mistral OCR (اختياري، مطفأ افتراضيًا) — انظر التحذير في README
 MISTRAL_OCR_URL = "https://api.mistral.ai/v1/ocr"
@@ -1227,6 +1227,26 @@ def run_cli(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # الواجهة الرسومية (tkinter)
 # ---------------------------------------------------------------------------
+def _gui_text(text: str) -> str:
+    """تشكيل العربية لعرضها في واجهة tkinter على Linux.
+
+    Tk على Linux لا يشكّل الحروف العربية ولا يطبّق اتجاه RTL، فتظهر
+    الحروف منفصلة ومقلوبة. arabic-reshaper يصل الحروف وpython-bidi
+    يرتبها بصريًا. يُستعمل للعرض في الواجهة فقط: لا يمسّ منطق التصنيف
+    ولا أسماء الملفات والمجلدات ولا التقارير. على Windows يعرض Tk
+    العربية سليمًا أصلًا، فلا تشكيل حتى لا ينعكس النص مرتين. إن غابت
+    الحزمتان ترجع الواجهة بالنص الأصلي دون توقف.
+    """
+    if not sys.platform.startswith("linux"):
+        return text
+    try:
+        import arabic_reshaper
+        from bidi.algorithm import get_display
+    except ImportError:
+        return text
+    return get_display(arabic_reshaper.reshape(text))
+
+
 def run_gui() -> int:
     try:
         import tkinter as tk
@@ -1237,7 +1257,7 @@ def run_gui() -> int:
         return 2
 
     root = tk.Tk()
-    root.title(f"{APP_NAME} — {VERSION}")
+    root.title(_gui_text(f"{APP_NAME} — {VERSION}"))
     root.geometry("760x560")
     root.minsize(640, 480)
 
@@ -1256,46 +1276,46 @@ def run_gui() -> int:
     frame.pack(fill="both", expand=True)
     frame.columnconfigure(1, weight=1)
 
-    ttk.Label(frame, text=APP_NAME, font=("", 16, "bold")).grid(
+    ttk.Label(frame, text=_gui_text(APP_NAME), font=("", 16, "bold")).grid(
         row=0, column=0, columnspan=3, pady=(0, 4))
-    ttk.Label(frame, text="يشتغل محليًا دون إنترنت افتراضيًا. الأصل لا يُلمس: "
-                          "نسخ فقط، والمشكوك فيه يذهب إلى «للمراجعة».",
+    ttk.Label(frame, text=_gui_text("يشتغل محليًا دون إنترنت افتراضيًا. الأصل لا يُلمس: "
+                          "نسخ فقط، والمشكوك فيه يذهب إلى «للمراجعة»."),
               wraplength=700).grid(row=1, column=0, columnspan=3, pady=(0, 14))
 
     def pick(var, title):
-        chosen = filedialog.askdirectory(title=title)
+        chosen = filedialog.askdirectory(title=_gui_text(title))
         if chosen:
             var.set(chosen)
 
-    ttk.Label(frame, text="مجلد المصدر (الملفات المبعثرة):").grid(
+    ttk.Label(frame, text=_gui_text("مجلد المصدر (الملفات المبعثرة):")).grid(
         row=2, column=0, sticky="e", pady=4)
     ttk.Entry(frame, textvariable=src_var).grid(row=2, column=1, sticky="ew", pady=4)
-    ttk.Button(frame, text="اختيار…",
+    ttk.Button(frame, text=_gui_text("اختيار…"),
                command=lambda: pick(src_var, "اختر مجلد المصدر")).grid(
         row=2, column=2, padx=6)
 
-    ttk.Label(frame, text="مجلد الوجهة (الأرشيف المنظم):").grid(
+    ttk.Label(frame, text=_gui_text("مجلد الوجهة (الأرشيف المنظم):")).grid(
         row=3, column=0, sticky="e", pady=4)
     ttk.Entry(frame, textvariable=dst_var).grid(row=3, column=1, sticky="ew", pady=4)
-    ttk.Button(frame, text="اختيار…",
+    ttk.Button(frame, text=_gui_text("اختيار…"),
                command=lambda: pick(dst_var, "اختر مجلد الوجهة")).grid(
         row=3, column=2, padx=6)
 
-    ttk.Checkbutton(frame, text="تجربة دون نسخ فعلي (dry-run) — يُنصح بها أولًا",
+    ttk.Checkbutton(frame, text=_gui_text("تجربة دون نسخ فعلي (dry-run) — يُنصح بها أولًا"),
                     variable=dry_var).grid(row=4, column=0, columnspan=3,
                                            sticky="w", pady=(8, 2))
 
     ttk.Checkbutton(
         frame,
-        text="OCR محلي بـ Waraqa للصور والممسوحات بلا نص (دون إنترنت "
-             "بعد تنزيل النماذج أول مرة، ودون مفاتيح)",
+        text=_gui_text("OCR محلي بـ Waraqa للصور والممسوحات بلا نص (دون إنترنت "
+             "بعد تنزيل النماذج أول مرة، ودون مفاتيح)"),
         variable=waraqa_var).grid(row=5, column=0, columnspan=3,
                                   sticky="w", pady=(2, 2))
 
     ttk.Checkbutton(
         frame,
-        text="Mistral OCR للملفات بلا نص فقط (اختياري — يرسلها إلى خوادم "
-             "Mistral؛ لملفات موكلي الزملاء يلزم موافقتهم الكتابية)",
+        text=_gui_text("Mistral OCR للملفات بلا نص فقط (اختياري — يرسلها إلى خوادم "
+             "Mistral؛ لملفات موكلي الزملاء يلزم موافقتهم الكتابية)"),
         variable=mistral_var).grid(row=6, column=0, columnspan=3,
                                    sticky="w", pady=(2, 8))
 
@@ -1304,17 +1324,18 @@ def run_gui() -> int:
 
     log = tk.Text(frame, height=14, wrap="word")
     log.grid(row=8, column=0, columnspan=3, sticky="nsew", pady=6)
+    log.tag_configure("rtl", justify="right")
     frame.rowconfigure(8, weight=1)
 
     def say(message: str):
-        log.insert("end", message + "\n")
+        log.insert("end", _gui_text(message) + "\n", "rtl")
         log.see("end")
         root.update_idletasks()
 
     def start():
         source, dest = src_var.get().strip(), dst_var.get().strip()
         if not source or not dest:
-            messagebox.showwarning(APP_NAME, "اختر مجلد المصدر ومجلد الوجهة أولًا.")
+            messagebox.showwarning(_gui_text(APP_NAME), _gui_text("اختر مجلد المصدر ومجلد الوجهة أولًا."))
             return
         if mistral_var.get():
             say(MISTRAL_WARNING)
@@ -1341,14 +1362,14 @@ def run_gui() -> int:
             for key, value in summary.items():
                 say(f"{key}: {value}")
             say(f"التقرير: {html_path}")
-            messagebox.showinfo(APP_NAME, "انتهى العمل. راجع التقرير ومجلد «للمراجعة».")
+            messagebox.showinfo(_gui_text(APP_NAME), _gui_text("انتهى العمل. راجع التقرير ومجلد «للمراجعة»."))
         except Exception as exc:  # noqa: BLE001
-            messagebox.showerror(APP_NAME, f"حدث خطأ:\n{exc}")
+            messagebox.showerror(_gui_text(APP_NAME), _gui_text(f"حدث خطأ:\n{exc}"))
             say(f"خطأ: {exc}")
         finally:
             start_btn.config(state="normal")
 
-    start_btn = ttk.Button(frame, text="ابدأ الأرشفة", command=start)
+    start_btn = ttk.Button(frame, text=_gui_text("ابدأ الأرشفة"), command=start)
     start_btn.grid(row=9, column=0, columnspan=3, pady=10)
 
     if not waraqa_available():

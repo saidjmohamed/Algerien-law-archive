@@ -8,3 +8,6 @@ python-docx>=1.1
 waraqa
 # اختياري لبناء ملف تنفيذي Windows فقط:
 # pyinstaller>=6.0
+# تشكيل العربية في واجهة tkinter على Linux (حروف متصلة واتجاه RTL):
+arabic-reshaper>=3.0
+python-bidi>=0.4
