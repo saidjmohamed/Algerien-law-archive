@@ -820,9 +820,12 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
             except (json.JSONDecodeError, KeyError):
                 continue
 
+    # جرد متداخل كامل: كل المجلدات الفرعية مهما عمقها (rglob).
+    # الملفات غير المدعومة تُسجَّل في التقرير بحالة «غير مدعوم»
+    # بدل تخطيها بصمت، حتى لا يظن المستعمل أن كل شيء أُرشف.
     files = sorted(
         p for p in source.rglob("*")
-        if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS
+        if p.is_file()
         and not p.name.startswith("~$") and not p.name.startswith(".")
     )
     records: list[FileRecord] = []
@@ -832,6 +835,14 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
         if progress:
             progress(idx, len(files), path)
         rec = FileRecord(source=path, size=path.stat().st_size)
+        if path.suffix.lower() not in SUPPORTED_EXTS:
+            rec.status = "غير مدعوم"
+            rec.classification.review_reason = (
+                f"امتداد غير مدعوم ({path.suffix or 'بلا امتداد'}) — "
+                "لم يُنسخ ولم يُحذف، يبقى في مكانه الأصلي")
+            rec.extract_method = "لم تُقرأ: نوع ملف خارج قائمة المدعومة"
+            records.append(rec)
+            continue
         try:
             rec.sha256 = sha256_of(path)
         except OSError as exc:
@@ -896,7 +907,7 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
             c.reasons.append("موكل مربوط بتطابق رقم القضية والمحكمة مع وثيقة مؤكدة")
 
     for rec in records:
-        if rec.status in ("مكرر", "خطأ"):
+        if rec.status in ("مكرر", "خطأ", "غير مدعوم"):
             continue
         path, text, cls = rec.source, rec.text, rec.classification
         # بنية: مجلس ← محكمة ← قسم ← موكل ← قضية/سنة ← فئة وثيقة
@@ -1112,6 +1123,7 @@ def summarize(records: list[FileRecord]) -> dict:
         "مصنف": sum(1 for r in records if r.status == "مصنف"),
         "للمراجعة": sum(1 for r in records if r.status == "للمراجعة"),
         "مكرر": sum(1 for r in records if r.status == "مكرر"),
+        "غير مدعوم": sum(1 for r in records if r.status == "غير مدعوم"),
         "خطأ": sum(1 for r in records if r.status == "خطأ"),
     }
 
