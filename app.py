@@ -20,6 +20,14 @@ OCR المحلي الافتراضي للصور وPDF الممسوح بلا نص 
 (PDF ممسوح / صور) إلى خوادم Mistral لقراءتها. المفتاح يُقرأ حصرًا من
 متغير البيئة MISTRAL_API_KEY، ولا يُكتب في الكود أو التقارير أبدًا.
 
+مساعد Nemotron البصري (NVIDIA) اختياري ومعطَّل افتراضيًا وثانوي:
+القواعد المحلية هي الأصل، ولا يُستدعى إلا لملف ملتبس ذهب إلى
+«للمراجعة»، وبعد معاينة دقيقة لما سيُرسَل وتحذير صريح وضغط
+المستعمل لكل ملف على حدة. جوابه اقتراح فقط لا تصنيف نهائي إلا
+بقبوله. المفتاح يدخله المستعمل بنفسه ويُحفظ مشفرًا في مخزن أسرار
+النظام (DPAPI في Windows، وGNOME Keyring/KWallet في لينكس)، ولا
+يُدمج أي مفتاح في البرنامج أبدًا ولا يُطبع في السجلات.
+
 الاستعمال:
   واجهة رسومية:   python app.py
   سطر أوامر:      python app.py --cli --source SRC --dest DST [--dry-run]
@@ -49,7 +57,7 @@ from datetime import datetime
 from pathlib import Path
 
 APP_NAME = "منظّم أرشيف مكتب المحاماة"
-VERSION = "0.4.1"
+VERSION = "0.8.0"
 
 # Mistral OCR (اختياري، مطفأ افتراضيًا) — انظر التحذير في README
 MISTRAL_OCR_URL = "https://api.mistral.ai/v1/ocr"
@@ -62,6 +70,24 @@ MISTRAL_WARNING = (
     "(PDF ممسوح / صور) ستُرسَل إلى خوادم Mistral لقراءتها. "
     "لملفات موكلي الزملاء يلزم موافقتهم الكتابية قبل ذلك. "
     "الوضع المحلي يبقى هو الافتراضي."
+)
+# مساعد Nemotron البصري (NVIDIA) — اختياري، معطَّل افتراضيًا، ثانوي
+# عند الالتباس فقط. النموذج ونقطة الاتصال من وثائق NVIDIA الرسمية:
+# https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
+NEMOTRON_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+NEMOTRON_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+NEMOTRON_API_KEY_ENV = "NVIDIA_API_KEY"
+NEMOTRON_TIMEOUT = 180
+NEMOTRON_MAX_IMAGE_BYTES = 6 * 1024 * 1024
+NEMOTRON_MAX_TEXT_CHARS = 6000
+NEMOTRON_LOG_NAME = "سجل-مساعد-Nemotron.csv"
+NEMOTRON_WARNING = (
+    "تحذير صريح: سيغادر محتوى هذا الملف جهازك إلى خوادم NVIDIA "
+    "لفحصه بنموذج Nemotron البصري. الخدمة المجانية تجريبية "
+    "(API Trial) وشروط NVIDIA تمنع إدخال المعلومات السرية أو "
+    "البيانات الشخصية، فلا ترسل ملف موكل إلا بقرارك الواعي. "
+    "لن يُرسَل شيء إلا بضغطك «إرسال الآن» لهذا الملف وحده، "
+    "وجواب النموذج اقتراح فقط لا تصنيف نهائي إلا بقبولك."
 )
 # Waraqa OCR المحلي: مفعَّل افتراضيًا، يُعطَّل بـ --no-waraqa / خانة الواجهة
 WARAQA_ENABLED = True
@@ -76,7 +102,25 @@ REVIEW_NO_CLIENT = "02-ملفات-بدون-اسم-موكل"
 REVIEW_NO_CASE = "03-ملفات-بدون-رقم-قضية-أو-أطراف-معلومة"
 REVIEW_NEEDS = "04-ملفات-تحتاج-مراجعة"
 REPORTS_DIR = "05-تقارير-الأرشفة"
-COUNCILS_DIR = "المجالس القضائية"
+# كل النسخ المكررة تُنسخ إلى هذا المجلد الواحد لتكون جاهزة للحذف
+# بعد مراجعة المحامي بنفسه — التطبيق لا يحذف أي ملف تلقائيًا أبدًا.
+DUPLICATES_DIR = "06-مكررات-جاهزة-للحذف-بعد-المراجعة"
+CLIENT_REGISTRY = "سجل-الموكلين.csv"
+# ترتيب الأرشيف (طلب أستاذي 2026-12-21): الهيئات الوطنية والمستقلة
+# فروع مستقلة في الأعلى مرقمة بترتيبها، ثم بعدها المجالس القضائية
+# بالولايات. الترقيم يضمن ظهور الترتيب نفسه في مستكشف الملفات.
+BRANCH_SUPREME = "01-المحكمة العليا"
+BRANCH_STATE_COUNCIL = "02-مجلس الدولة"
+BRANCH_ADMIN_APPEAL = "03-المحاكم الإدارية للاستئناف"
+BRANCH_COMMERCIAL = "04-المحاكم التجارية المتخصصة"
+BRANCH_CONFLICT = "05-محكمة التنازع"
+BRANCH_MILITARY = "06-القضاء العسكري"
+COUNCILS_DIR = "07-المجالس القضائية"
+BRANCH_ORDER = {
+    BRANCH_SUPREME: 1, BRANCH_STATE_COUNCIL: 2, BRANCH_ADMIN_APPEAL: 3,
+    BRANCH_COMMERCIAL: 4, BRANCH_CONFLICT: 5, BRANCH_MILITARY: 6,
+    COUNCILS_DIR: 7,
+}
 UNKNOWN_SECTION = "قسم غير محدد"
 UNKNOWN_CLIENT = "موكل غير محدد"
 
@@ -126,6 +170,21 @@ DOC_CATEGORY = {
 }
 
 SECTIONS = [
+    # غرف المحكمة العليا بأسمائها الرسمية (القانون العضوي 11-12)
+    ("غرفة شؤون الأسرة والمواريث",
+     ["غرفة شؤون الأسرة والمواريث", "غرفة شؤون الأسرة", "غرفة الأحوال الشخصية والمواريث"]),
+    ("الغرفة التجارية والبحرية",
+     ["الغرفة التجارية والبحرية", "الغرفة التجارية"]),
+    ("غرفة الجنح والمخالفات", ["غرفة الجنح والمخالفات"]),
+    ("الغرفة الجنائية", ["الغرفة الجنائية"]),
+    ("الغرفة المختلطة", ["الغرفة المختلطة"]),
+    ("الغرف المجتمعة", ["الغرف المجتمعة", "غرف مجتمعة", "الغرفة المجتمعة"]),
+    # غرف مجلس الدولة مرقمة (خمس غرف) والمحكمة الإدارية للاستئناف غرف
+    ("الغرفة الأولى", ["الغرفة الأولى", "الغرفة الاولى"]),
+    ("الغرفة الثانية", ["الغرفة الثانية"]),
+    ("الغرفة الثالثة", ["الغرفة الثالثة"]),
+    ("الغرفة الرابعة", ["الغرفة الرابعة"]),
+    ("الغرفة الخامسة", ["الغرفة الخامسة"]),
     ("قسم الجنح", ["قسم الجنح", "فرع الجنح"]),
     ("قسم المخالفات", ["قسم المخالفات"]),
     ("القسم المدني", ["القسم المدني", "الفرع المدني", "قسم المدني"]),
@@ -133,8 +192,25 @@ SECTIONS = [
     ("القسم الاجتماعي", ["القسم الاجتماعي", "الفرع الاجتماعي"]),
     ("القسم العقاري", ["القسم العقاري", "الفرع العقاري"]),
     ("القسم التجاري", ["القسم التجاري", "الفرع التجاري"]),
-    ("قسم الاستعجالي", ["القسم الاستعجالي", "قضاء الاستعجال", "الأمور المستعجلة"]),
-    ("غرفة التحقيق", ["غرفة التحقيق", "قاضي التحقيق", "قسم التحقيق"]),
+    ("القسم الاستعجالي", ["القسم الاستعجالي", "قسم الاستعجالي", "الاستعجالي",
+                           "قضاء الاستعجال", "قاضي الاستعجال",
+                           "الأمور المستعجلة", "طلب وقف التنفيذ",
+                           "وقف تنفيذ القرار"]),
+    ("القسم العادي", ["القسم العادي", "قسم العادي", "الموضوع العادي"]),
+    ("قسم الأحداث", ["قسم الأحداث", "قاضي الأحداث"]),
+    ("القسم البحري", ["القسم البحري", "الفرع البحري"]),
+    ("قسم تطبيق العقوبات",
+     ["قسم تطبيق العقوبات", "قاضي تطبيق العقوبات"]),
+    ("غرفة الاتهام", ["غرفة الاتهام"]),
+    ("غرفة الأحداث", ["غرفة الأحداث"]),
+    ("الغرفة الاستعجالية", ["الغرفة الاستعجالية"]),
+    ("الغرفة البحرية", ["الغرفة البحرية"]),
+    ("غرفة تطبيق العقوبات", ["غرفة تطبيق العقوبات"]),
+    ("محكمة الجنايات الاستئنافية", ["محكمة الجنايات الاستئنافية"]),
+    ("محكمة الجنايات الابتدائية",
+     ["محكمة الجنايات الابتدائية", "محكمة الجنايات"]),
+    ("قسم التحقيق", ["قسم التحقيق", "غرفة التحقيق", "قاضي التحقيق",
+                       "مكتب التحقيق"]),
     ("الغرفة الجزائية", ["الغرفة الجزائية", "القسم الجزائي", "الفرع الجزائي"]),
     ("الغرفة المدنية", ["الغرفة المدنية"]),
     ("غرفة شؤون الأسرة", ["غرفة شؤون الأسرة"]),
@@ -145,13 +221,30 @@ SECTIONS = [
 ]
 NATURE_BY_SECTION = {
     "قسم الجنح": "جزائية (جنح)", "قسم المخالفات": "جزائية (مخالفات)",
-    "الغرفة الجزائية": "جزائية", "غرفة التحقيق": "تحقيق جزائي",
+    "الغرفة الجزائية": "جزائية",
     "القسم المدني": "مدنية", "الغرفة المدنية": "مدنية",
     "قسم شؤون الأسرة": "أسرية", "غرفة شؤون الأسرة": "أسرية",
     "القسم الاجتماعي": "اجتماعية", "الغرفة الاجتماعية": "اجتماعية",
     "القسم العقاري": "عقارية", "الغرفة العقارية": "عقارية",
     "القسم التجاري": "تجارية", "الغرفة التجارية": "تجارية",
-    "قسم الاستعجالي": "استعجالية", "الغرفة الإدارية": "إدارية",
+    "القسم الاستعجالي": "استعجالية", "القسم العادي": "إدارية",
+    "الغرفة الإدارية": "إدارية", "قسم الأحداث": "أحداث",
+    "غرفة الأحداث": "أحداث", "غرفة الاتهام": "تحقيق جزائي",
+    "محكمة الجنايات الابتدائية": "جزائية (جنايات)",
+    "محكمة الجنايات الاستئنافية": "جزائية (جنايات استئناف)",
+    "الغرفة الجنائية": "جزائية (جنايات)",
+    "غرفة الجنح والمخالفات": "جزائية (جنح ومخالفات)",
+    "غرفة شؤون الأسرة والمواريث": "أسرية ومواريث",
+    "الغرفة التجارية والبحرية": "تجارية وبحرية",
+    "الغرفة المختلطة": "غرفة مختلطة", "الغرف المجتمعة": "غرف مجتمعة",
+    "الغرفة الأولى": "إدارية", "الغرفة الثانية": "إدارية",
+    "الغرفة الثالثة": "إدارية", "الغرفة الرابعة": "إدارية",
+    "الغرفة الخامسة": "إدارية استعجالية",
+    "القسم البحري": "بحرية", "الغرفة البحرية": "بحرية",
+    "الغرفة الاستعجالية": "استعجالية",
+    "قسم تطبيق العقوبات": "تطبيق العقوبات",
+    "غرفة تطبيق العقوبات": "تطبيق العقوبات",
+    "قسم التحقيق": "تحقيق جزائي",
 }
 UNKNOWN_COURT = "محكمة غير محددة"
 UNKNOWN_CASE = "قضية غير محددة"
@@ -177,7 +270,9 @@ COURTS: list[tuple[str, list[str]]] = [
     ("محكمة باب الوادي", ["محكمة باب الوادي", "باب الوادي"]),
     ("محكمة حسين داي", ["محكمة حسين داي", "حسين داي"]),
     ("محكمة الحراش", ["محكمة الحراش", "الحراش"]),
-    ("محكمة بئر مراد رايس", ["بئر مراد رايس", "بير مراد رايس", "bir mourad rais"]),
+    ("محكمة بئر مراد رايس", ["محكمة بئر مراد رايس", "محكمة بير مراد رايس",
+                              "بئر مراد رايس", "بير مراد رايس",
+                              "bir mourad rais"]),
     ("محكمة الشراقة", ["محكمة الشراقة", "الشراقة", "cheraga"]),
     ("محكمة الدار البيضاء", ["محكمة الدار البيضاء", "الدار البيضاء الجزائر"]),
     ("محكمة الرويبة", ["محكمة الرويبة", "الرويبة"]),
@@ -212,11 +307,93 @@ COURTS: list[tuple[str, list[str]]] = [
     ("محكمة ورقلة", ["محكمة ورقلة"]),
     ("مجلس قضاء مستغانم", ["مجلس قضاء مستغانم"]),
     ("محكمة مستغانم", ["محكمة مستغانم"]),
+    # المحكمة الإدارية للاستئناف هيئة مستقلة عن المحكمة الإدارية
+    # الابتدائية، وتُلتقط من الترويسة أعلى الملف؛ ترتيبها قبل
+    # «المحكمة الإدارية» لأن اسمها يتضمنه نصًا فيبتلعها البحث العادي.
+    ("المحكمة الإدارية للاستئناف بالجزائر",
+     ["المحكمة الإدارية للاستئناف بالجزائر",
+      "المحكمة الادارية للاستئناف بالجزائر",
+      "المحكمة الإدارية للاستئناف في الجزائر"]),
+    ("المحكمة الإدارية للاستئناف بوهران",
+     ["المحكمة الإدارية للاستئناف بوهران",
+      "المحكمة الادارية للاستئناف بوهران"]),
+    ("المحكمة الإدارية للاستئناف بقسنطينة",
+     ["المحكمة الإدارية للاستئناف بقسنطينة",
+      "المحكمة الادارية للاستئناف بقسنطينة"]),
+    ("المحكمة الإدارية للاستئناف بورقلة",
+     ["المحكمة الإدارية للاستئناف بورقلة",
+      "المحكمة الادارية للاستئناف بورقلة"]),
+    ("المحكمة الإدارية للاستئناف بتمنراست",
+     ["المحكمة الإدارية للاستئناف بتمنراست",
+      "المحكمة الادارية للاستئناف بتمنراست"]),
+    ("المحكمة الإدارية للاستئناف ببشار",
+     ["المحكمة الإدارية للاستئناف ببشار",
+      "المحكمة الادارية للاستئناف ببشار"]),
+    ("المحكمة الإدارية للاستئناف",
+     ["المحكمة الإدارية للاستئناف", "المحكمة الادارية للاستئناف",
+      "cour administrative d'appel"]),
     ("المحكمة الإدارية بالجزائر", ["المحكمة الإدارية بالجزائر",
                                     "المحكمة الادارية بالجزائر"]),
+    ("المحكمة الإدارية بالبليدة", ["المحكمة الإدارية بالبليدة",
+                                    "المحكمة الادارية بالبليدة"]),
+    ("المحكمة الإدارية بتيبازة", ["المحكمة الإدارية بتيبازة",
+                                   "المحكمة الادارية بتيبازة"]),
+    ("المحكمة الإدارية ببومرداس", ["المحكمة الإدارية ببومرداس",
+                                    "المحكمة الادارية ببومرداس"]),
     ("المحكمة الإدارية", ["المحكمة الإدارية", "المحكمة الادارية",
                            "tribunal administratif"]),
 ]
+
+
+# ---------------------------------------------------------------------------
+# هيئات مولّدة من القوائم الرسمية (بحث إنترنت 2026-12-21):
+# 58 مجلسًا قضائيًا بمقر كل ولاية (القانون 22-07)، محكمة مقر المجلس،
+# المحكمة الإدارية بكل ولاية، 6 محاكم إدارية للاستئناف،
+# 12 محكمة تجارية متخصصة (المرسوم التنفيذي 23-53)،
+# القضاء العسكري: محكمة عسكرية ومجلس استئناف عسكري بكل ناحية
+# (البليدة، وهران، بشار، ورقلة، قسنطينة، تمنراست).
+# ---------------------------------------------------------------------------
+WILAYAS = ['أدرار', 'الشلف', 'الأغواط', 'أم البواقي', 'باتنة', 'بجاية', 'بسكرة', 'بشار', 'البليدة', 'البويرة', 'تمنراست', 'تبسة', 'تلمسان', 'تيارت', 'تيزي وزو', 'الجزائر', 'الجلفة', 'جيجل', 'سطيف', 'سعيدة', 'سكيكدة', 'سيدي بلعباس', 'عنابة', 'قالمة', 'قسنطينة', 'المدية', 'مستغانم', 'المسيلة', 'معسكر', 'ورقلة', 'وهران', 'البيض', 'إليزي', 'برج بوعريريج', 'بومرداس', 'الطارف', 'تندوف', 'تيسمسيلت', 'الوادي', 'خنشلة', 'سوق أهراس', 'تيبازة', 'ميلة', 'عين الدفلى', 'النعامة', 'عين تموشنت', 'غرداية', 'غليزان', 'تيميمون', 'برج باجي مختار', 'أولاد جلال', 'بني عباس', 'عين صالح', 'إن قزام', 'توقرت', 'جانت', 'المغير', 'المنيعة']
+ADMIN_APPEAL_CITIES = ["الجزائر", "وهران", "قسنطينة", "ورقلة",
+                       "تمنراست", "بشار"]
+COMMERCIAL_CITIES = ["تلمسان", "الجزائر", "سطيف", "عنابة", "قسنطينة",
+                     "مستغانم", "ورقلة", "بشار", "تمنراست", "الجلفة",
+                     "البليدة", "وهران"]
+MILITARY_CITIES = ["البليدة", "وهران", "بشار", "ورقلة", "قسنطينة",
+                   "تمنراست"]
+
+
+def _city_patterns(prefix: str, city: str) -> list[str]:
+    return [f"{prefix} ب{city}", f"{prefix} ل{city}",
+            f"{prefix} في {city}", f"{prefix} {city}"]
+
+
+for _w in WILAYAS:
+    COURTS.append((f"مجلس قضاء {_w}", [f"مجلس قضاء {_w}"]))
+    if _w != "الجزائر":  # محاكم العاصمة بأسماء أحيائها، لا «محكمة الجزائر»
+        COURTS.append((f"محكمة {_w}", [f"محكمة {_w}"]))
+        COURT_PARENT.setdefault(f"محكمة {_w}", f"مجلس قضاء {_w}")
+    COURTS.append((f"المحكمة الإدارية ب{_w}",
+                   _city_patterns("المحكمة الإدارية", _w)
+                   + _city_patterns("المحكمة الادارية", _w)))
+for _c in ADMIN_APPEAL_CITIES:
+    COURTS.append((f"المحكمة الإدارية للاستئناف ب{_c}",
+                   _city_patterns("المحكمة الإدارية للاستئناف", _c)
+                   + _city_patterns("المحكمة الادارية للاستئناف", _c)))
+for _c in COMMERCIAL_CITIES:
+    COURTS.append((f"المحكمة التجارية المتخصصة ب{_c}",
+                   _city_patterns("المحكمة التجارية المتخصصة", _c)))
+COURTS.append(("المحكمة التجارية المتخصصة",
+               ["المحكمة التجارية المتخصصة"]))
+for _c in MILITARY_CITIES:
+    COURTS.append((f"مجلس الاستئناف العسكري ب{_c}",
+                   _city_patterns("مجلس الاستئناف العسكري", _c)))
+    COURTS.append((f"المحكمة العسكرية ب{_c}",
+                   _city_patterns("المحكمة العسكرية", _c)))
+COURTS.append(("مجلس الاستئناف العسكري", ["مجلس الاستئناف العسكري"]))
+COURTS.append(("المحكمة العسكرية", ["المحكمة العسكرية"]))
+COURTS.append(("محكمة التنازع", ["محكمة التنازع"]))
+del _w, _c
 
 # نوع الوثيقة: (اسم المجلد، كلمات مفتاحية مرتبة من الأخص إلى الأعم)
 DOC_TYPES: list[tuple[str, list[str]]] = [
@@ -292,6 +469,12 @@ def extract_text(path: Path, max_chars: int = 200_000) -> tuple[str, str]:
             return _extract_pdf(path, max_chars)
         if ext == ".docx":
             return _extract_docx(path, max_chars)
+        if ext == ".doc":
+            return _extract_doc(path, max_chars)
+        if ext == ".rtf":
+            return _extract_rtf(path, max_chars)
+        if ext in (".xlsx", ".xls"):
+            return _extract_xlsx(path, max_chars)
         if ext in IMAGE_EXTS:
             return _extract_ocr(path, max_chars)
         return "", "صيغة غير مدعومة للاستخراج"
@@ -327,25 +510,123 @@ def _extract_pdf(path: Path, max_chars: int) -> tuple[str, str]:
     return text, "نص PDF"
 
 
+def _xml_text(xml: str) -> str:
+    """نص XML من نوع Word: مقاطع w:t مع سطر جديد عند نهاية كل فقرة."""
+    tokens = re.findall(r"<w:t[^>]*>([^<]*)</w:t>|</w:p>", xml)
+    parts, line = [], []
+    for tok in tokens:
+        if tok:
+            line.append(html.unescape(tok))
+        elif line:
+            parts.append("".join(line))
+            line = []
+    if line:
+        parts.append("".join(line))
+    # صناديق النص تكرر محتواها في بديل احتياطي: حذف الأسطر المكررة متتالية
+    deduped = [ln for i, ln in enumerate(parts)
+               if i == 0 or ln.strip() != parts[i - 1].strip()]
+    return "\n".join(deduped)
+
+
 def _extract_docx(path: Path, max_chars: int) -> tuple[str, str]:
+    """
+    قراءة docx من أرشيفه مباشرة: الترويسات والتذييلات أولًا ثم المتن،
+    لأن أسماء الأطراف في المذكرات كثيرًا ما تكون في ترويسة الصفحة
+    أو في صندوق نص، وpython-docx لا يقرأها فتضيع الأطراف.
+    """
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as zf:
+            names = zf.namelist()
+            parts = []
+            for part in sorted(n for n in names
+                               if re.fullmatch(r"word/header\d*\.xml", n)):
+                parts.append(_xml_text(zf.read(part).decode("utf-8", "ignore")))
+            if "word/document.xml" in names:
+                parts.append(_xml_text(
+                    zf.read("word/document.xml").decode("utf-8", "ignore")))
+            for part in sorted(n for n in names
+                               if re.fullmatch(r"word/footer\d*\.xml", n)):
+                parts.append(_xml_text(zf.read(part).decode("utf-8", "ignore")))
+        text = "\n".join(p for p in parts if p.strip())
+        if text.strip():
+            return text[:max_chars], "docx (مع الترويسات)"
+    except Exception:  # noqa: BLE001 — نرجع للبديل أسفله
+        pass
     try:
         import docx  # python-docx
     except ImportError:
-        # بديل بلا مكتبة: docx أرشيف zip فيه document.xml
-        import zipfile
-        try:
-            with zipfile.ZipFile(path) as zf:
-                xml = zf.read("word/document.xml").decode("utf-8", "ignore")
-            text = re.sub(r"<[^>]+>", " ", xml)
-            return html.unescape(text)[:max_chars], "docx (بديل zip)"
-        except Exception:  # noqa: BLE001
-            return "", "تعذّرت قراءة docx"
+        return "", "تعذّرت قراءة docx"
     document = docx.Document(str(path))
     parts = [p.text for p in document.paragraphs]
     for table in document.tables:
         for row in table.rows:
             parts.extend(cell.text for cell in row.cells)
     return "\n".join(parts)[:max_chars], "docx"
+
+
+def _extract_doc(path: Path, max_chars: int) -> tuple[str, str]:
+    """
+    ملف Word قديم (.doc ثنائي): استخراج تقريبي لمقاطع النص العربي
+    UTF-16LE وcp1256. يكفي لالتقاط الأطراف ورقم القضية، ولا يدّعي
+    استرجاع الوثيقة كاملة.
+    """
+    raw = path.read_bytes()
+    runs = []
+    # وحدات UTF-16LE: ASCII ولاّتيني ممتد (بايت عالٍ 00) وعربي (06)
+    for m in re.finditer(
+            rb"(?:[\x20-\x7e\xa0-\xff]\x00|[\x00-\xff]\x06|[\x0a\x0d]\x00){4,}",
+            raw):
+        try:
+            runs.append(m.group(0).decode("utf-16le"))
+        except UnicodeDecodeError:
+            continue
+    if not any("\u0621" <= ch <= "\u064a" for run in runs for ch in run):
+        for m in re.finditer(rb"[\x20-\x7e\xc0-\xff]{8,}", raw):
+            try:
+                runs.append(m.group(0).decode("cp1256"))
+            except UnicodeDecodeError:
+                continue
+    text = "\n".join(r.strip() for r in runs if r.strip())
+    if len(text.strip()) >= 20:
+        return text[:max_chars], "doc قديم (استخراج تقريبي)"
+    return "", "تعذّرت قراءة doc القديم"
+
+
+def _extract_rtf(path: Path, max_chars: int) -> tuple[str, str]:
+    raw = path.read_bytes().decode("latin-1", "ignore")
+
+    def _uni(m):
+        code = int(m.group(1))
+        return chr(code if code >= 0 else code + 65536)
+
+    text = re.sub(r"\\u(-?\d+)\??", _uni, raw)
+    text = re.sub(r"\\'([0-9a-fA-F]{2})",
+                  lambda m: bytes([int(m.group(1), 16)]).decode(
+                      "cp1256", "ignore"), text)
+    text = re.sub(r"\\par\b", "\n", text)
+    text = re.sub(r"\\[a-zA-Z]+-?\d* ?", " ", text)
+    text = text.replace("{", " ").replace("}", " ")
+    text = re.sub(r"[ \t]+", " ", text)
+    if len(text.strip()) >= 20:
+        return text[:max_chars], "rtf"
+    return "", "تعذّرت قراءة rtf"
+
+
+def _extract_xlsx(path: Path, max_chars: int) -> tuple[str, str]:
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as zf:
+            if "xl/sharedStrings.xml" not in zf.namelist():
+                return "", "xlsx بلا نصوص مشتركة"
+            xml = zf.read("xl/sharedStrings.xml").decode("utf-8", "ignore")
+        text = "\n".join(html.unescape(t) for t in
+                         re.findall(r"<t[^>]*>([^<]*)</t>", xml))
+        if text.strip():
+            return text[:max_chars], "xlsx"
+    except Exception:  # noqa: BLE001
+        pass
+    return "", "تعذّرت قراءة xlsx (القديم .xls غير مقروء)"
 
 
 def tesseract_available() -> bool:
@@ -541,6 +822,7 @@ class Classification:
     section: str = ""
     nature: str = ""
     client: str = ""
+    client_number: int = 0          # رقم الموكل في سجل المكتب (0 = غير مرقّم)
     client_role: str = ""
     opponent: str = ""
     lawyer: str = ""
@@ -571,60 +853,123 @@ def _format_case(a: str, b: str) -> str:
     return f"{a}/{b}"
 
 
-# اسم عربي محتمل: كلمتان إلى أربع، دون كلمات وظيفية شائعة في آخره
-_NAME = r"([\u0621-\u064A]{2,}(?:\s+[\u0621-\u064A]{2,}){1,3})"
-_STOP_TAIL = {"ضد", "بين", "في", "من", "إلى", "الى", "على", "عن", "أن",
-              "ان", "ما", "لا", "هو", "هي", "ذو", "ذات", "بن", "ابن"}
+# اسم عربي محتمل: كلمتان إلى ست (اللقب والاسم و«بن...» كاملًا كما هو)
+# كلمات الاسم في سطر واحد فقط: العبور لأسطر تالية يلوّث الاسم
+# بكلمات الترويسة الموالية («الخصم»، «محكمة...»).
+_NAME = r"([\u0621-\u064A]{2,}(?:[ \t]+[\u0621-\u064A]{2,}){1,5})"
+# فاصل بين العبارة والاسم: نقطتان أو شرطة أو مسافة — «في حق: فلان»
+# و«في حق فلان» صيغتان معًا في المذكرات، وغياب النقطتين كان سببًا
+# رئيسيًا في ضياع اسم الموكل وذهاب الملف إلى «غير محدد».
+_SEP = r"(?:\s*[:：\-–—]\s*|\s+)"
+_TITLE = r"(?:السيد(?:ة)?|الآنسة|الاستاذ(?:ة)?|الأستاذ(?:ة)?)"
+# كلمات تقطع الاسم: أدوار ووظائف تأتي بعد اسم الطرف في الترويسة
+# («بن يوسف أمينة متهمة»، «مرابط كريم طرف مدني») فلا تدخل في الاسم.
+_STOP_WORDS = {
+    "ضد", "بين", "في", "من", "إلى", "الى", "على", "عن", "أن", "ان",
+    "ما", "لا", "هو", "هي", "ذو", "ذات", "حيث", "بحضور", "ممثل",
+    "ممثلا", "ممثلًا", "وكيله", "وكيلها", "وكيل", "القائم", "القائمة",
+    "متهم", "متهمة", "المتهم", "المتهمة", "مدعي", "المدعي", "مدعية",
+    "المدعية", "المدعى", "طرف", "الطرف", "مدني", "المدني", "ضحية",
+    "الضحية", "شاكي", "الشاكي", "مستأنف", "المستأنف", "طالب",
+    "الطالب", "مطلوب", "المطلوب", "محامي", "المحامي", "محامية",
+    "المحامية", "بواسطة", "نيابة", "لحساب", "لفائدة", "لصالح",
+    "موكل", "الموكل", "موكلنا", "النيابة", "الحق", "العام", "الخصم",
+    "يلتمس", "تلتمس", "افتتحت", "حكمت", "قضت", "المحكمة", "مجلس",
+    "قسم", "الغرفة", "جلسة", "قضية", "رقم",
+}
+_TITLES = {"السيد", "السيدة", "الآنسة", "الأستاذ", "الأستاذة",
+           "الاستاذ", "الاستاذة"}
 
 
 def _clean_name(raw: str) -> str:
-    words = [w for w in re.sub(r"\s+", " ", raw or "").strip(" :،.").split()
-             if w not in ("السيد", "السيدة", "الآنسة", "الأستاذ", "الأستاذة",
-                          "المحامي", "المحامية")]
-    while words and words[-1] in _STOP_TAIL:
-        words.pop()
-    name = " ".join(words[:4])
-    return name if 3 <= len(name) <= 60 else ""
+    words = re.sub(r"\s+", " ", raw or "").strip(" :،.-–—").split()
+    kept: list[str] = []
+    for word in words:
+        if not kept and word in _TITLES:
+            continue
+        if word in _STOP_WORDS:
+            break
+        kept.append(word)
+    while kept and kept[-1] in ("بن", "ابن", "ولد", "بنت"):
+        kept.pop()
+    name = " ".join(kept[:6])
+    # اسم من كلمة واحدة لا يكفي لإثبات موكل: يبقى للمراجعة بلا تخمين
+    return name if len(kept) >= 2 and 3 <= len(name) <= 60 else ""
 
 
 def _find_name(patterns: list[str], text: str) -> str:
     for pat in patterns:
-        m = re.search(pat, text)
-        if m:
+        for m in re.finditer(pat, text):
             name = _clean_name(m.group(1))
             if name:
                 return name
     return ""
 
 
+_ROLES = ("المدعي", "المدعية", "المدعى عليه", "المدعى عليها", "المتهم",
+          "المتهمة", "الضحية", "الطرف المدني", "الشاكي", "الشاكية",
+          "المستأنف", "المستأنفة", "المستأنف عليه", "المستأنف عليها",
+          "الطالب", "الطالبة", "المطلوب", "المطلوبة", "العارض",
+          "المعروض ضده")
+
+
 def extract_parties(text: str) -> dict:
-    """الموكل من عبارة التأسس/التمثيل، الخصم من «ضد»، المحامي، والأدوار."""
-    out = {"client": "", "client_role": "", "opponent": "", "lawyer": ""}
+    """
+    الموكل من عبارة التأسس/التمثيل حصرًا: الاسم بعد «في حق» أو
+    «الموكل» أو «موكلنا» أو «لفائدة» هو اسم الموكل كاملًا كما هو.
+    الخصم من «ضد» أو من الدور المقابل. الأطراف المذكورة بأدوارها
+    فقط (المدعي:/المتهم:) تُستخرج وتُعرض، لكنها لا تصبح موكلًا
+    بالتخمين: تبقى للمراجعة بسبب يذكر الأطراف المعلومة.
+    """
+    out = {"client": "", "client_role": "", "opponent": "", "lawyer": "",
+           "roles": {}}
     out["lawyer"] = _find_name([
+        r"القائم(?:ة)?\s+في\s+حق(?:ه|ها)\s+" + _TITLE + r"\s+" + _NAME,
+        r"وكيل(?:ه|ها)\s+" + _TITLE + r"\s+" + _NAME,
         r"الأستاذ(?:ة)?\s+" + _NAME + r"\s*(?:،|,)?\s*(?:متأسس|المحامي|محامي)",
         r"المحامي(?:ة)?\s+الأستاذ(?:ة)?\s+" + _NAME,
     ], text)
     out["client"] = _find_name([
-        r"متأسس(?:ة)?\s+في\s+حق\s+(?:السيد(?:ة)?\s+)?" + _NAME,
-        r"تأسس(?:ت)?\s+في\s+حق\s+(?:السيد(?:ة)?\s+)?" + _NAME,
-        r"في\s+حق\s+(?:السيد(?:ة)?\s+)?" + _NAME,
-        r"(?:نيابة\s+عن|لحساب)\s+(?:السيد(?:ة)?\s+)?" + _NAME,
-        _NAME + r"\s+وكيله\s+الأستاذ",
-        _NAME + r"\s+بواسطة\s+(?:محاميه|الأستاذ)",
-        r"(?:لفائدة|لصالح)\s+(?:السيد(?:ة)?\s+)?" + _NAME,
-        r"موكل(?:نا|تي|ي)\s+(?:السيد(?:ة)?\s+)?" + _NAME,
+        # تسمية صريحة للموكل
+        r"(?:اسم\s+)?الموكل(?:ة)?" + _SEP + r"(?:" + _TITLE + r"\s+)?" + _NAME,
+        r"موكل(?:نا|تي|ي|تنا)" + _SEP + r"(?:" + _TITLE + r"\s+)?" + _NAME,
+        r"عن\s+الموكل(?:ة)?" + _SEP + r"(?:" + _TITLE + r"\s+)?" + _NAME,
+        # عبارة التأسس: الاسم بعد «في حق» هو الموكل
+        r"(?:متأسس(?:ة)?|تأسس(?:ت)?|قائم(?:ة)?)\s+في\s+حق" + _SEP
+        + r"(?:" + _TITLE + r"\s+)?" + _NAME,
+        r"في\s+حق" + _SEP + r"(?:" + _TITLE + r"\s+)?" + _NAME,
+        r"(?:نيابة\s+عن|لحساب|لفائدة|لصالح)" + _SEP
+        + r"(?:" + _TITLE + r"\s+)?" + _NAME,
+        # الاسم قبل عبارة التمثيل: «فلان وكيله الأستاذ...»
+        _NAME + r"\s*(?:،|,)?\s*وكيل(?:ه|ها)\s+" + _TITLE,
+        _NAME + r"\s*(?:،|,)?\s*القائم(?:ة)?\s+في\s+حق(?:ه|ها)\s+" + _TITLE,
+        _NAME + r"\s+بواسطة\s+(?:محامي(?:ه|ها)|" + _TITLE + r")",
     ], text)
+    # الأطراف بأدوارها كما وردت في الترويسة
+    for role in _ROLES:
+        name = _find_name(
+            [re.escape(role) + _SEP + r"(?:" + _TITLE + r"\s+)?" + _NAME],
+            text)
+        if name and name not in out["roles"].values():
+            out["roles"][role] = name
     out["opponent"] = _find_name([
-        r"\bضد\s+(?:السيد(?:ة)?\s+)?" + _NAME,
+        r"(?:^|\s)ضد" + _SEP + r"(?:" + _TITLE + r"\s+)?" + _NAME,
+        r"الخصم" + _SEP + r"(?:" + _TITLE + r"\s+)?" + _NAME,
     ], text)
+    if not out["opponent"]:
+        for role in ("المدعى عليه", "المدعى عليها", "المستأنف عليه",
+                     "المستأنف عليها", "المطلوب", "المطلوبة",
+                     "الطرف المدني", "المعروض ضده"):
+            if role in out["roles"] and out["roles"][role] != out["client"]:
+                out["opponent"] = out["roles"][role]
+                break
     if out["opponent"] == out["client"]:
         out["opponent"] = ""
-    for role in ("المدعي", "المدعى عليه", "المتهم", "الضحية", "الشاكي",
-                 "المستأنف", "المستأنف عليه", "الطالب", "المطلوب"):
-        name = _find_name([role + r"\s*[:：]\s*(?:السيد(?:ة)?\s+)?" + _NAME], text)
-        if name and name == out["client"]:
-            out["client_role"] = role
-            break
+    if out["client"]:
+        for role, name in out["roles"].items():
+            if name == out["client"]:
+                out["client_role"] = role
+                break
     return out
 
 
@@ -653,36 +998,184 @@ def extract_dates(text: str) -> tuple[str, str]:
             hearing = _norm_date(dm)
     doc_date = ""
     for dm in _DATE_RE.finditer(text[:4000]):
+        # تاريخ الجلسة ليس تاريخ الوثيقة: لا يُلتقط من سطر جلسة/تأجيل
+        line_start = text.rfind("\n", 0, dm.start()) + 1
+        line = text[line_start:dm.start()]
+        if any(w in line for w in ("جلسة", "مؤجلة", "أُجلت", "اجلت",
+                                   "تأجلت", "تاجلت")):
+            continue
         doc_date = _norm_date(dm)
         if doc_date:
             break
     return doc_date, hearing
 
 
+def _clean_for_extract(text: str) -> str:
+    """
+    توحيد قبل استخراج الأسماء والأرقام: نص PDF المستخرج كثيرًا ما
+    يأتي بحروف عربية مقدَّمة الشكل (ﷲ-﷿) لا تطابق أنماط الأسماء،
+    فتضيع الأطراف رغم وجودها. NFKC يعيدها حروفًا عادية مع إبقاء
+    الاسم كما هو (لا تحويل ة/إ حتى لا يتغير اسم الموكل).
+    """
+    cleaned = unicodedata.normalize("NFKC", text or "")
+    cleaned = cleaned.replace("ـ", "").replace("\x00", "/")
+    return re.sub(r"[\u064B-\u0652]", "", cleaned)
+
+
+def council_for_court(court: str) -> str:
+    """الجهة التابعة لهيئة التسجيل، كما في منطق التصنيف المحلي."""
+    if court in COURT_PARENT:
+        return COURT_PARENT[court]
+    if court.startswith("المحكمة الإدارية للاستئناف"):
+        return "المحاكم الإدارية للاستئناف"
+    if court.startswith("المحكمة الإدارية"):
+        # المحكمة الإدارية الابتدائية داخل ولايتها: جهتها مجلس قضاء
+        # ولايتها، فتظهر تحت فرع المجالس القضائية لا فرعًا مستقلًا.
+        # بلا مدينة معلومة لا تخمين لولاية: تبقى «المحاكم الإدارية».
+        city = court.removeprefix("المحكمة الإدارية").strip()
+        city = city.removeprefix("ب").strip()
+        if city in WILAYAS:
+            return f"مجلس قضاء {city}"
+        return "المحاكم الإدارية"
+    if court.startswith(("المحكمة العسكرية", "مجلس الاستئناف العسكري")):
+        return "القضاء العسكري"
+    if court.startswith("المحكمة التجارية المتخصصة"):
+        return "المحاكم التجارية المتخصصة"
+    if court and court != UNKNOWN_COURT:
+        return court
+    return ""
+
+
+def branch_for_court(court: str) -> str:
+    """
+    الفرع الأعلى في الأرشيف بترتيب أستاذي: الهيئات الوطنية
+    والمستقلة أولًا فروعًا مستقلة (المحكمة العليا، مجلس الدولة،
+    المحاكم الإدارية للاستئناف، المحاكم التجارية المتخصصة،
+    محكمة التنازع، القضاء العسكري)، ثم المجالس القضائية بالولايات.
+    """
+    if court == "المحكمة العليا":
+        return BRANCH_SUPREME
+    if court == "مجلس الدولة":
+        return BRANCH_STATE_COUNCIL
+    if court.startswith("المحكمة الإدارية للاستئناف"):
+        return BRANCH_ADMIN_APPEAL
+    if court.startswith("المحكمة التجارية المتخصصة"):
+        return BRANCH_COMMERCIAL
+    if court == "محكمة التنازع":
+        return BRANCH_CONFLICT
+    if court.startswith(("المحكمة العسكرية", "مجلس الاستئناف العسكري")):
+        return BRANCH_MILITARY
+    return COUNCILS_DIR
+
+
+def classified_parts(cls) -> list[str]:
+    """
+    مكوّنات مسار القضية المصنفة بترتيب الفروع المستقلة ثم الولايات:
+    فرع مستقل ← (هيئة الفرع إن تعددت) ← قسم/غرفة ← موكل ← قضية
+    ← فئة وثيقة، أو: المجالس القضائية ← مجلس الولاية ← محكمة
+    ← قسم ← موكل ← قضية ← فئة وثيقة. الفرع الذي هو هيئة واحدة
+    (العليا/مجلس الدولة/التنازع) لا يُكرَّر اسمها، وقسم غير مثبت
+    بنص صريح لا يُخترع له مجلد «قسم غير محدد».
+    """
+    branch = branch_for_court(cls.court)
+    parts = [branch]
+    if branch == COUNCILS_DIR:
+        council = cls.council or council_for_court(cls.court)
+        if council:
+            parts.append(council)
+        if cls.court and cls.court != council:
+            parts.append(cls.court)
+    elif cls.court not in ("المحكمة العليا", "مجلس الدولة",
+                           "محكمة التنازع"):
+        parts.append(cls.court)
+    if cls.section:
+        parts.append(cls.section)
+    client_folder = (f"{cls.client_number:03d}-{cls.client}"
+                     if cls.client_number else cls.client)
+    parts.append(client_folder)
+    parts.append(cls.case_number.replace("/", "-"))
+    parts.append(DOC_CATEGORY.get(cls.doc_type, "09-وثائق-أخرى"))
+    return [safe_component(p) for p in parts if p]
+
+
 def classify(text: str, filename: str = "") -> Classification:
     result = Classification()
     haystack = normalize_text(text)
     name_hay = normalize_text(filename)
+    clean = _clean_for_extract(text)
     score = 0.0
 
     # 1) رقم القضية — أقوى إشارة (0.45)
     for pattern in CASE_PATTERNS:
-        m = pattern.search(text) or pattern.search(filename)
+        m = pattern.search(clean) or pattern.search(filename)
         if m:
             result.case_number = _format_case(m.group(1), m.group(2))
             result.reasons.append(f"رقم قضية: {result.case_number}")
             score += 0.45
             break
 
-    # 2) المحكمة — 0.35 (في النص) / 0.2 (في اسم الملف فقط)
-    for court_name, patterns in COURTS:
-        found_in_text = any(normalize_text(p) in haystack for p in patterns)
-        found_in_name = any(normalize_text(p) in name_hay for p in patterns)
-        if found_in_text or found_in_name:
-            result.court = court_name
-            result.reasons.append(f"محكمة: {court_name}")
-            score += 0.35 if found_in_text else 0.20
-            break
+    # 2) الهيئة التي سُجلت فيها القضية — 0.35 (في النص) / 0.2 (الاسم)
+    # الترويسة أعلى الملف هي المرجع: «مجلس قضاء عين الدفلى / محكمة
+    # عين الدفلى / قسم الجنح» تعني أن الهيئة هي المحكمة والمجلس تابع،
+    # و«المحكمة الإدارية للاستئناف» هيئة مستقلة لا محكمة إدارية عادية.
+    # في الترويسة لا تُقبل إلا عبارة هيئة صريحة (محكمة/مجلس/المحكمة)
+    # حتى لا يلتقط عنوان مكتب المحامي كأنه محكمة.
+    def _court_matches(zone: str, explicit_only: bool):
+        # (الهيئة، موضعها، طول العبارة) — الموضع يحسم: هيئة الترويسة
+        # هي أول هيئة صريحة في أعلى الملف، وذكر هيئة أخرى لاحقًا في
+        # الوقائع لا يسرق التصنيف. عند نفس الموضع تفوز العبارة الأطول
+        # («المحكمة الإدارية للاستئناف» على «المحكمة الإدارية»).
+        found = []
+        for court_name, patterns in COURTS:
+            best = None
+            for pat in patterns:
+                npat = normalize_text(pat)
+                if explicit_only and not npat.startswith(
+                        ("محكمه", "المحكمه", "مجلس")):
+                    continue
+                pos = zone.find(npat)
+                if pos >= 0 and (best is None or pos < best[0]
+                                 or (pos == best[0] and len(npat) > best[1])):
+                    best = (pos, len(npat))
+            if best:
+                found.append((court_name, best[0], best[1]))
+        return sorted(found, key=lambda x: (x[1], -x[2]))
+
+    def _pick_court(found) -> str:
+        if not found:
+            return ""
+        first, first_pos, _ = found[0]
+        # «مجلس قضاء X / محكمة Y / قسم...» في الترويسة: الهيئة هي
+        # المحكمة التابعة والمجلس جهتها، بشرط قربها من المجلس وأن
+        # تكون فعلًا من محاكمه، لا ذكرًا لحكم درجة أولى في الوقائع.
+        if first.startswith("مجلس قضاء"):
+            for name, pos, _ln in found[1:]:
+                between = _pick_court.zone[first_pos:pos]
+                # غرفة/قسم بين المجلس والمحكمة المذكورة يعني أن
+                # الهيئة هي المجلس، والمحكمة حكم درجة أولى في الوقائع
+                if (name in COURT_PARENT
+                        and COURT_PARENT[name] == first
+                        and pos - first_pos <= 200
+                        and "غرفه" not in between
+                        and "قسم" not in between):
+                    return name
+        return first
+
+    header_zone = haystack[:1200]
+    _pick_court.zone = header_zone
+    court_name = _pick_court(_court_matches(header_zone, explicit_only=True))
+    court_in_text = bool(court_name)
+    if not court_name:
+        _pick_court.zone = haystack
+        court_name = _pick_court(_court_matches(haystack, explicit_only=False))
+        court_in_text = bool(court_name)
+    if not court_name:
+        _pick_court.zone = name_hay
+        court_name = _pick_court(_court_matches(name_hay, explicit_only=False))
+    if court_name:
+        result.court = court_name
+        result.reasons.append(f"هيئة التسجيل: {court_name}")
+        score += 0.35 if court_in_text else 0.20
 
     # 3) نوع الوثيقة — 0.20 (الأخص أولًا؛ أول 2000 حرف أصدق عادة)
     head = haystack[:2000]
@@ -702,7 +1195,7 @@ def classify(text: str, filename: str = "") -> Classification:
                 break
 
     # 4) اسم طرف محتمل — معلومة إضافية فقط، لا ترفع الثقة تقريبًا
-    m = PARTY_PATTERN.search(text)
+    m = PARTY_PATTERN.search(clean)
     if m:
         party = re.sub(r"\s+", " ", m.group(1)).strip(" :،.")
         party = re.sub(r"\s+(ضد|بين|لفائدة|لصالح)$", "", party)
@@ -711,21 +1204,107 @@ def classify(text: str, filename: str = "") -> Classification:
             result.reasons.append(f"طرف محتمل (ثقة منخفضة): {party}")
             score += 0.03
 
-    # 5) المجلس التابع، القسم/الغرفة، طبيعة القضية
-    if result.court in COURT_PARENT:
-        result.council = COURT_PARENT[result.court]
-    elif result.court != UNKNOWN_COURT:
-        result.council = result.court
-    for section_name, patterns in SECTIONS:
-        if any(normalize_text(p) in haystack for p in patterns):
-            result.section = section_name
-            result.nature = NATURE_BY_SECTION.get(section_name, "")
-            result.reasons.append(f"قسم/غرفة: {section_name}")
-            score += 0.05
-            break
+    # 5) الجهة التابعة، القسم/الفرع/الغرفة، طبيعة القضية
+    # الأقسام مقيدة بهيئتها: المحكمة الإدارية (ابتدائية واستئناف)
+    # فيها الاستعجالي والعادي فقط، فلا «قسم غير محدد» ولا أقسام
+    # عادية مخترعة؛ المجلس غرف، والمحكمة العادية أقسام. ما لا يثبت
+    # بنص صريح يبقى فارغًا ويظهر نقصًا في البطاقة، بلا تخمين.
+    is_admin_appeal = result.court.startswith("المحكمة الإدارية للاستئناف")
+    is_admin = result.court.startswith("المحكمة الإدارية")
+    result.council = council_for_court(result.court)
+
+    if is_admin:
+        # المحكمة الإدارية للاستئناف منظمة في غرف (القانون العضوي
+        # 22-10): غرفة مرقمة صريحة في الترويسة تُعتمد كما هي،
+        # وإلا فالمسار استعجالي/عادي كما في المحكمة الإدارية.
+        chamber = ""
+        if is_admin_appeal:
+            for name, pats in SECTIONS:
+                if name in ("الغرفة الأولى", "الغرفة الثانية",
+                            "الغرفة الثالثة", "الغرفة الرابعة",
+                            "الغرفة الخامسة", "الغرف المجتمعة") and any(
+                        normalize_text(p) in header_zone for p in pats):
+                    chamber = name
+                    break
+        urgent = any(normalize_text(p) in haystack
+                     for name, pats in SECTIONS
+                     if name == "القسم الاستعجالي" for p in pats)
+        if chamber:
+            result.section = chamber
+            result.nature = "إدارية (استئناف)"
+        else:
+            # غياب الاستعجال في القضاء الإداري يعني المسار العادي بنيويًا
+            result.section = "القسم الاستعجالي" if urgent else "القسم العادي"
+            result.nature = ("إدارية استعجالية" if urgent else "إدارية")
+        result.reasons.append(f"قسم إداري: {result.section}")
+        score += 0.05
+    elif result.court.startswith(("المحكمة العسكرية",
+                                  "مجلس الاستئناف العسكري",
+                                  "المحكمة التجارية المتخصصة",
+                                  "محكمة التنازع")):
+        # هيئات متخصصة بلا أقسام مسماة قانونًا: لا قسم مخترع
+        result.nature = {
+            "المحكمة العسكرية": "عسكرية",
+            "مجلس الاستئناف العسكري": "عسكرية (استئناف)",
+            "المحكمة التجارية المتخصصة": "تجارية متخصصة",
+            "محكمة التنازع": "تنازع اختصاص",
+        }[next(k for k in ("المحكمة العسكرية", "مجلس الاستئناف العسكري",
+                           "المحكمة التجارية المتخصصة", "محكمة التنازع")
+               if result.court.startswith(k))]
+        result.reasons.append(f"هيئة متخصصة: {result.nature}")
+        score += 0.05
+    else:
+        if result.court.startswith("مجلس قضاء"):
+            # 11 غرفة (المادة 15 من القانون العضوي 22-10) + محكمة
+            # الجنايات الابتدائية والاستئنافية بمقر المجلس
+            allowed = {"الغرفة المدنية", "الغرفة الجزائية",
+                       "غرفة الاتهام", "الغرفة الاستعجالية",
+                       "غرفة شؤون الأسرة", "غرفة الأحداث",
+                       "الغرفة الاجتماعية", "الغرفة العقارية",
+                       "الغرفة البحرية", "الغرفة التجارية",
+                       "غرفة تطبيق العقوبات",
+                       "محكمة الجنايات الابتدائية",
+                       "محكمة الجنايات الاستئنافية"}
+        elif result.court == "المحكمة العليا":
+            # 7 غرف (القانون العضوي 11-12) + المختلطة والمجتمعة
+            allowed = {"الغرفة المدنية", "الغرفة العقارية",
+                       "غرفة شؤون الأسرة والمواريث",
+                       "الغرفة التجارية والبحرية",
+                       "الغرفة الاجتماعية", "الغرفة الجنائية",
+                       "غرفة الجنح والمخالفات", "الغرفة المختلطة",
+                       "الغرف المجتمعة"}
+        elif result.court == "مجلس الدولة":
+            # خمس غرف مرقمة تنقسم إلى أقسام + الغرف مجتمعة
+            allowed = {"الغرفة الأولى", "الغرفة الثانية",
+                       "الغرفة الثالثة", "الغرفة الرابعة",
+                       "الغرفة الخامسة", "الغرف المجتمعة",
+                       "القسم الاستعجالي"}
+        elif result.court in COURT_PARENT:
+            # 10 أقسام (المادة 21 من القانون العضوي 22-10)
+            # + قسم تطبيق العقوبات بمحكمة مقر المجلس + التحقيق
+            allowed = {"القسم المدني", "قسم الجنح", "قسم المخالفات",
+                       "القسم الاستعجالي", "قسم شؤون الأسرة",
+                       "قسم الأحداث", "القسم الاجتماعي",
+                       "القسم العقاري", "القسم البحري", "القسم التجاري",
+                       "قسم تطبيق العقوبات", "قسم التحقيق"}
+        else:
+            allowed = {name for name, _ in SECTIONS}
+        # القسم/الغرفة من الترويسة أولًا، ثم من النص كاملًا
+        for zone in (header_zone, haystack):
+            for section_name, patterns in SECTIONS:
+                if section_name not in allowed:
+                    continue
+                if any(normalize_text(p) in zone for p in patterns):
+                    result.section = section_name
+                    result.nature = NATURE_BY_SECTION.get(section_name, "")
+                    result.reasons.append(f"قسم/غرفة: {section_name}")
+                    score += 0.05
+                    break
+            if result.section:
+                break
 
     # 6) الموكل والخصم والمحامي والأدوار والتواريخ
-    parties = extract_parties(text)
+    parties = extract_parties(clean)
     result.client = parties["client"]
     result.client_role = parties["client_role"]
     result.opponent = parties["opponent"]
@@ -733,7 +1312,15 @@ def classify(text: str, filename: str = "") -> Classification:
     if result.client:
         result.reasons.append(f"موكل (عبارة تأسس/تمثيل): {result.client}")
         score += 0.10
-    result.doc_date, result.hearing_date = extract_dates(text)
+    elif parties["roles"]:
+        # أطراف معلومة بلا عبارة تحدد الموكل: تُعرض ولا تُخمَّن
+        known = "، ".join(f"{role}: {name}"
+                           for role, name in parties["roles"].items())
+        result.party = result.party or next(iter(parties["roles"].values()))
+        result.reasons.append(f"أطراف معلومة بلا عبارة تأسس: {known}")
+    if result.opponent:
+        result.reasons.append(f"خصم: {result.opponent}")
+    result.doc_date, result.hearing_date = extract_dates(clean)
 
     result.confidence = round(min(score, 1.0), 2)
     return result
@@ -768,6 +1355,65 @@ def sha256_of(path: Path, chunk: int = 1024 * 1024) -> str:
     return h.hexdigest()
 
 
+def partial_hash_of(path: Path, size: int, block: int = 64 * 1024) -> str:
+    """بصمة جزئية سريعة: الحجم + أول 64KB + آخر 64KB من الملف."""
+    h = hashlib.blake2b(digest_size=16)
+    h.update(str(size).encode())
+    with open(path, "rb") as fh:
+        h.update(fh.read(block))
+        if size > block:
+            fh.seek(max(0, size - block))
+            h.update(fh.read(block))
+    return h.hexdigest()
+
+
+def find_duplicates(files: list[Path]) -> tuple[dict[Path, Path],
+                                                dict[Path, str]]:
+    """
+    كشف المكررات الحرفية بثلاث مراحل مراعاة لجهاز ضعيف وملفات كبيرة:
+    1) تجميع بالحجم — الحجم الفريد لا يمكن أن يكون مكررًا فلا يُقرأ.
+    2) بصمة جزئية (أول/آخر 64KB) لمتساويي الحجم فقط.
+    3) SHA-256 كامل لمتطابقي البصمة الجزئية فقط، وهو الحسم النهائي.
+    يرجع (مكرر ← الأصل المحفوظ، بصمة SHA-256 الكاملة لمن حُسبت له).
+    """
+    by_size: dict[int, list[Path]] = {}
+    for path in files:
+        try:
+            by_size.setdefault(path.stat().st_size, []).append(path)
+        except OSError:
+            continue
+    duplicates: dict[Path, Path] = {}
+    full_hashes: dict[Path, str] = {}
+    for size, group in by_size.items():
+        if len(group) < 2:
+            continue
+        by_partial: dict[str, list[Path]] = {}
+        for path in group:
+            try:
+                key = partial_hash_of(path, size)
+            except OSError:
+                continue
+            by_partial.setdefault(key, []).append(path)
+        for subgroup in by_partial.values():
+            if len(subgroup) < 2:
+                continue
+            by_full: dict[str, list[Path]] = {}
+            for path in subgroup:
+                try:
+                    digest = sha256_of(path)
+                except OSError:
+                    continue
+                full_hashes[path] = digest
+                by_full.setdefault(digest, []).append(path)
+            for identical in by_full.values():
+                if len(identical) < 2:
+                    continue
+                identical.sort()
+                for dup in identical[1:]:
+                    duplicates[dup] = identical[0]
+    return duplicates, full_hashes
+
+
 def safe_component(name: str) -> str:
     name = re.sub(r'[\\/:*?"<>|]', "-", name).strip(" .")
     return name or "غير محدد"
@@ -783,6 +1429,146 @@ def unique_dest(dest_dir: Path, filename: str) -> Path:
         if not candidate.exists():
             return candidate
     raise RuntimeError("تعذّر إيجاد اسم وجهة فريد")
+
+
+def _load_client_registry(dest: Path) -> dict[str, int]:
+    """سجل أرقام الموكلين المحفوظ في الوجهة: الرقم ثابت عبر التشغيلات."""
+    registry: dict[str, int] = {}
+    path = dest / REPORTS_DIR / CLIENT_REGISTRY
+    if path.exists():
+        try:
+            with open(path, newline="", encoding="utf-8-sig") as fh:
+                for row in csv.DictReader(fh):
+                    name = (row.get("الموكل") or "").strip()
+                    try:
+                        number = int(row.get("رقم الموكل") or 0)
+                    except ValueError:
+                        number = 0
+                    if name and number > 0:
+                        registry[name] = number
+        except OSError:
+            pass
+    return registry
+
+
+def _save_client_registry(dest: Path, registry: dict[str, int]) -> None:
+    path = dest / REPORTS_DIR / CLIENT_REGISTRY
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["رقم الموكل", "الموكل"])
+        for name, number in sorted(registry.items(), key=lambda kv: kv[1]):
+            writer.writerow([number, name])
+
+
+
+def _most_common(values: list[str]) -> str:
+    """الأكثر تكرارًا؛ عند التعادل أول ظهور (حتمي بلا عشوائية)."""
+    counts: dict[str, int] = {}
+    for v in values:
+        if v:
+            counts[v] = counts.get(v, 0) + 1
+    if not counts:
+        return ""
+    return max(counts.items(), key=lambda kv: kv[1])[0]
+
+
+def _unify_case_documents(records: list[FileRecord]) -> None:
+    """
+    تجميع وثائق القضية الواحدة في مجلد واحد (هدف البرنامج):
+    الحكم والقرار والمذكرة وأي وثيقة تحمل نفس رقم القضية تجتمع
+    في مجلد قضية واحد تحت هيئتها ومجلسها، مهما اختلف نوعها أو
+    مصدرها أو غاب في إحداها القسم أو الموكل أو الهيئة.
+
+    هوية القضية = رقم القضية + هيئة التسجيل. رقم واحد قد يتكرر
+    عند هيئات مختلفة، فلا دمج عبر الهيئات أبدًا. وثيقة بلا هيئة
+    تُربط فقط إن كان لرقمها هيئة واحدة معلومة في كل الوثائق، أو
+    إن طابق موكلها قضية واحدة بعينها — وإلا بقيت للمراجعة بلا
+    تخمين. داخل القضية الواحدة يُوحَّد الموكل والقسم والمجلس على
+    القيمة المؤكدة الأكثر تكرارًا، حتى لا تتفرق وثائقها على
+    مجلدات «قسم غير محدد» أو صيغ اسم متقاربة.
+    """
+    by_case: dict[str, list[FileRecord]] = {}
+    for rec in records:
+        c = rec.classification
+        if rec.status in ("مكرر", "خطأ", "غير مدعوم"):
+            continue
+        if c.case_number != UNKNOWN_CASE:
+            by_case.setdefault(c.case_number, []).append(rec)
+
+    for case_number, recs in by_case.items():
+        if len(recs) < 2:
+            continue
+        courts = {r.classification.court for r in recs
+                  if r.classification.court != UNKNOWN_COURT}
+        # مجموعات فرعية بهيئة معلومة؛ وبلا هيئة تُوزَّع لاحقًا
+        groups: dict[str, list[FileRecord]] = {}
+        orphan: list[FileRecord] = []
+        for r in recs:
+            court = r.classification.court
+            if court == UNKNOWN_COURT:
+                orphan.append(r)
+            else:
+                groups.setdefault(court, []).append(r)
+        for r in orphan:
+            target = ""
+            if len(courts) == 1:
+                target = next(iter(courts))
+            elif r.classification.client or r.classification.party:
+                # مطابقة باسم معلوم (موكل أو طرف مذكور بدوره) مع
+                # قضية واحدة بعينها تحمل الرقم نفسه عند هيئة معلومة
+                names = {r.classification.client, r.classification.party,
+                         r.classification.opponent} - {""}
+                matching = [court for court, grecs in groups.items()
+                            if any(names & {g.classification.client,
+                                            g.classification.opponent}
+                                   for g in grecs)]
+                if len(matching) == 1:
+                    target = matching[0]
+            if target:
+                r.classification.court = target
+                r.classification.reasons.append(
+                    "هيئة مربوطة بتطابق رقم القضية مع وثائق مؤكدة "
+                    f"للهيئة نفسها: {target}")
+                groups.setdefault(target, []).append(r)
+            # بلا هيئة وحيدة معلومة: تبقى للمراجعة، لا تخمين
+
+        for court, grecs in groups.items():
+            if len(grecs) < 2:
+                continue
+            client = _most_common([g.classification.client for g in grecs])
+            section = _most_common([g.classification.section for g in grecs])
+            opponent = _most_common(
+                [g.classification.opponent for g in grecs])
+            lawyer = _most_common([g.classification.lawyer for g in grecs])
+            nature = _most_common([g.classification.nature for g in grecs])
+            for g in grecs:
+                c = g.classification
+                linked = []
+                if client and c.client != client:
+                    if c.client:
+                        linked.append(
+                            f"موكل موحّد مع وثائق القضية ({c.client} ← "
+                            f"{client})")
+                    else:
+                        linked.append("موكل مربوط بتطابق رقم القضية "
+                                      "والهيئة مع وثيقة مؤكدة")
+                    c.client = client
+                if section and c.section != section:
+                    linked.append(
+                        f"قسم/غرفة موحّد مع وثائق القضية: {section}")
+                    c.section = section
+                if opponent and not c.opponent:
+                    c.opponent = opponent
+                if lawyer and not c.lawyer:
+                    c.lawyer = lawyer
+                if nature and not c.nature:
+                    c.nature = nature
+                c.council = council_for_court(court)
+                if linked:
+                    c.reasons.extend(linked)
+                    # ربط مؤكد برقم+هيئة يرفع الثقة فوق عتبة المراجعة
+                    c.confidence = max(c.confidence, 0.8)
 
 
 def organize(source: Path, dest: Path, dry_run: bool = False,
@@ -829,7 +1615,9 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
         and not p.name.startswith("~$") and not p.name.startswith(".")
     )
     records: list[FileRecord] = []
-    seen_hashes: dict[str, Path] = {}
+    # كشف المكررات بالبصمة متدرجًا: حجم ← جزئي ← SHA-256 كامل
+    supported = [p for p in files if p.suffix.lower() in SUPPORTED_EXTS]
+    duplicate_of, full_hashes = find_duplicates(supported)
 
     for idx, path in enumerate(files, 1):
         if progress:
@@ -843,26 +1631,41 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
             rec.extract_method = "لم تُقرأ: نوع ملف خارج قائمة المدعومة"
             records.append(rec)
             continue
-        try:
-            rec.sha256 = sha256_of(path)
-        except OSError as exc:
-            rec.status = "خطأ"
-            rec.extract_method = f"تعذّرت القراءة: {exc}"
-            records.append(rec)
-            continue
+        rec.sha256 = full_hashes.get(path, "")
 
-        if rec.sha256 in seen_hashes:
+        if path in duplicate_of:
+            # نسخة واحدة تبقى في مجلدها الأصلي، وكل مكرر يُنسخ إلى
+            # مجلد واحد معدّ للحذف بعد مراجعة المحامي — بلا حذف فعلي
+            # تلقائي أبدًا، والأصل في المصدر لا يُلمس.
             rec.status = "مكرر"
-            rec.duplicate_of = str(seen_hashes[rec.sha256])
+            rec.duplicate_of = str(duplicate_of[path])
+            rec.classification.review_reason = (
+                "مكرر حرفي لملف محفوظ — نُسخ إلى مجلد المكررات "
+                "الجاهزة للحذف بعد المراجعة")
+            dup_dir = dest / DUPLICATES_DIR
+            if dry_run:
+                rec.destination = str(dup_dir / path.name)
+            else:
+                dup_dir.mkdir(parents=True, exist_ok=True)
+                target = unique_dest(dup_dir, path.name)
+                shutil.copy2(path, target)
+                rec.destination = str(target)
+                rec.new_name = target.name
             records.append(rec)
             continue
-        seen_hashes[rec.sha256] = path
 
-        if rec.sha256 in text_cache:
-            text, how = text_cache[rec.sha256]
+        # مفتاح ذاكرة النصوص: البصمة الكاملة إن حُسبت، وإلا الحجم
+        # وتاريخ التعديل والاسم — حتى لا نقرأ كل ملف كاملًا للهاش.
+        try:
+            mtime_ns = path.stat().st_mtime_ns
+        except OSError:
+            mtime_ns = 0
+        cache_key = rec.sha256 or f"{rec.size}-{mtime_ns}-{path.name}"
+        if cache_key in text_cache:
+            text, how = text_cache[cache_key]
         else:
             text, how = extract_text(path)
-            text_cache[rec.sha256] = (text, how)
+            text_cache[cache_key] = (text, how)
         if mistral_ocr and needs_mistral_fallback(path, text):
             try:
                 text = mistral_ocr_text(path, transport=mistral_transport)
@@ -890,27 +1693,28 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
                     {"sha256": digest, "text": cached_text, "how": cached_how},
                     ensure_ascii=False) + "\n")
 
-    # ربط وثائق بلا موكل بقضية موجودة عند تطابق قوي (رقم قضية + محكمة)
-    registry = {}
+    # تجميع وثائق القضية الواحدة (نفس الرقم + نفس الهيئة) في
+    # مجلد واحد: حكم وقرار ومذكرة وأي وثيقة، مهما اختلف نوعها.
+    _unify_case_documents(records)
+
+    # ترقيم الموكلين: رقم ثابت لكل موكل في سجل محفوظ بالوجهة،
+    # ومجلد الموكل يحمل رقمه واسمه الكامل كما ورد في الوثيقة.
+    client_registry = _load_client_registry(dest)
     for rec in records:
-        c = rec.classification
-        if c.client and c.case_number != UNKNOWN_CASE and c.court != UNKNOWN_COURT:
-            registry.setdefault((c.case_number, c.court), c)
-    for rec in records:
-        c = rec.classification
-        if (not c.client and c.case_number != UNKNOWN_CASE
-                and (c.case_number, c.court) in registry):
-            known = registry[(c.case_number, c.court)]
-            c.client = known.client
-            c.section = c.section or known.section
-            c.council = c.council or known.council
-            c.reasons.append("موكل مربوط بتطابق رقم القضية والمحكمة مع وثيقة مؤكدة")
+        client = rec.classification.client
+        if client and client not in client_registry:
+            client_registry[client] = (
+                max(client_registry.values(), default=0) + 1)
+        if client:
+            rec.classification.client_number = client_registry[client]
+    if not dry_run and client_registry:
+        _save_client_registry(dest, client_registry)
 
     for rec in records:
         if rec.status in ("مكرر", "خطأ", "غير مدعوم"):
             continue
         path, text, cls = rec.source, rec.text, rec.classification
-        # بنية: مجلس ← محكمة ← قسم ← موكل ← قضية/سنة ← فئة وثيقة
+        # بنية: هيئات مستقلة أولًا ثم مجالس الولايات (classified_parts)
         # والمراجعة مصنفة حسب السبب. لا حذف ولا تخمين.
         if len(text.strip()) < 20:
             rec.status = "للمراجعة"
@@ -922,7 +1726,12 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
             target_dir = dest / REVIEW_NO_CASE
         elif not cls.client:
             rec.status = "للمراجعة"
-            cls.review_reason = "بدون اسم موكل مؤكد بعبارة تأسس/تمثيل"
+            known = next((r for r in cls.reasons
+                          if r.startswith("أطراف معلومة")), "")
+            cls.review_reason = (
+                "أطراف معلومة لكن لا عبارة تأسس/تمثيل تحدد الموكل — "
+                + known if known else
+                "بدون اسم موكل مؤكد بعبارة تأسس/تمثيل (في حق/الموكل/لفائدة)")
             target_dir = dest / REVIEW_NO_CLIENT
         elif cls.court == UNKNOWN_COURT or cls.needs_review or rec.force_review:
             rec.status = "للمراجعة"
@@ -930,13 +1739,7 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
             target_dir = dest / REVIEW_NEEDS
         else:
             rec.status = "مصنف"
-            case_folder = safe_component(cls.case_number).replace("/", "-")
-            target_dir = (dest / COUNCILS_DIR / safe_component(cls.council)
-                          / safe_component(cls.court)
-                          / safe_component(cls.section or UNKNOWN_SECTION)
-                          / safe_component(cls.client)
-                          / case_folder
-                          / DOC_CATEGORY.get(cls.doc_type, "09-وثائق-أخرى"))
+            target_dir = dest.joinpath(*classified_parts(cls))
 
         rec.new_name = proposed_name(path, cls)
         if dry_run:
@@ -971,8 +1774,10 @@ def proposed_name(path: Path, cls: Classification) -> str:
 
 def write_office_outputs(records: list[FileRecord], dest: Path) -> dict:
     """
-    مكتب منظم: بطاقة ومتابعة لكل قضية مصنفة، فهرس رئيسي، تنبيهات
-    جلسات، وثائق ناقصة، وفهرس بحث نصي. كلها محلية Markdown/CSV/HTML.
+    مكتب منظم: بطاقة ووثيقة متابعة لكل مجلد قضية (كل وثائق نفس
+    الرقم في مجلد واحد تحت هيئتها ومجلسها)، ووثيقة متابعة شاملة
+    كبيرة تضم كل القضايا مرتبة بالمجلس والهيئة والموكل والرقم،
+    فهرس رئيسي، تنبيهات جلسات، وفهرس بحث نصي. محلية كلها.
     """
     dest.mkdir(parents=True, exist_ok=True)
     cases: dict[str, list[FileRecord]] = {}
@@ -982,7 +1787,7 @@ def write_office_outputs(records: list[FileRecord], dest: Path) -> dict:
             cases.setdefault(key, []).append(r)
 
     today = datetime.now().strftime("%Y-%m-%d")
-    alerts, index_rows = [], []
+    alerts, index_rows, case_summaries = [], [], []
     for case_dir, recs in sorted(cases.items()):
         c = recs[0].classification
         card_dir = Path(case_dir) / "00-بطاقة-القضية"
@@ -1008,14 +1813,28 @@ def write_office_outputs(records: list[FileRecord], dest: Path) -> dict:
             f"- {r.new_name} ({r.classification.doc_type}"
             f"{'، ' + r.classification.doc_date if r.classification.doc_date else ''})"
             for r in recs)
+        # كل وثائق القضية مجمعة بفئاتها داخل مجلدها الواحد
+        by_category: dict[str, list[FileRecord]] = {}
+        for r in recs:
+            by_category.setdefault(
+                DOC_CATEGORY.get(r.classification.doc_type,
+                                 "09-وثائق-أخرى"), []).append(r)
+        docs_by_category = "\n".join(
+            f"### {category}\n" + "\n".join(
+                f"- {r.new_name} ({r.classification.doc_type}"
+                f"{'، ' + r.classification.doc_date if r.classification.doc_date else ''})"
+                for r in sorted(cat_recs,
+                                key=lambda x: x.classification.doc_date or "9999"))
+            for category, cat_recs in sorted(by_category.items()))
         card = f"""# بطاقة تعريف القضية
 
 - رقم القضية: {c.case_number}
 - طبيعة القضية: {c.nature or 'غير محددة في الوثائق'}
-- المجلس القضائي: {c.council}
-- المحكمة: {c.court}
-- القسم/الغرفة: {c.section or 'غير محدد في الوثائق'}
+- الجهة: {c.council}
+- هيئة التسجيل (المجلس/المحكمة): {c.court}
+- القسم/الفرع/الغرفة: {c.section or 'غير مذكور في الوثائق'}
 - الموكل: {c.client}{f' ({c.client_role})' if c.client_role else ''}
+- رقم الموكل: {c.client_number or 'غير مرقّم'}
 - الخصم: {c.opponent or 'غير مستخرج'}
 - المحامي المتأسس: {c.lawyer or 'غير مستخرج'}
 - عدد الوثائق: {len(recs)}
@@ -1038,9 +1857,15 @@ def write_office_outputs(records: list[FileRecord], dest: Path) -> dict:
 
 ## بيانات القضية
 - الموكل: {c.client}
+- رقم الموكل: {c.client_number or 'غير مرقّم'}
 - الخصم: {c.opponent or 'غير مستخرج'}
-- المحكمة: {c.court} — {c.section or 'قسم غير محدد'}
+- الجهة: {c.council}
+- هيئة التسجيل (المجلس/المحكمة): {c.court}
+- القسم/الفرع/الغرفة: {c.section or 'غير مذكور في الوثائق'}
 - رقم القضية: {c.case_number}
+
+## وثائق القضية في مجلدها الواحد (حسب الفئة)
+{docs_by_category}
 
 ## التسلسل الزمني للوثائق
 | التاريخ | نوع الوثيقة | الملف |
@@ -1059,7 +1884,22 @@ def write_office_outputs(records: list[FileRecord], dest: Path) -> dict:
 | {today} | إنشاء آلي من الأرشفة |
 """
         (follow_dir / "متابعة-القضية.md").write_text(follow, encoding="utf-8")
+        # نسخة ظاهرة في جذر مجلد القضية: وثيقة متابعة لكل مجلد
+        (Path(case_dir) / "متابعة-القضية.md").write_text(
+            follow, encoding="utf-8")
+        case_summaries.append({
+            "branch": branch_for_court(c.court),
+            "council": c.council, "court": c.court,
+            "section": c.section or UNKNOWN_SECTION,
+            "client": c.client, "client_number": c.client_number,
+            "case_number": c.case_number, "nature": c.nature,
+            "opponent": c.opponent, "docs": len(recs),
+            "types": types, "missing": missing,
+            "next_hearing": future[0] if future else "",
+            "case_dir": case_dir, "recs": recs,
+        })
         index_rows.append({
+            "رقم الموكل": c.client_number or "",
             "الموكل": c.client, "المجلس": c.council, "المحكمة": c.court,
             "القسم": c.section or UNKNOWN_SECTION,
             "رقم القضية": c.case_number, "الطبيعة": c.nature,
@@ -1073,7 +1913,7 @@ def write_office_outputs(records: list[FileRecord], dest: Path) -> dict:
     reports.mkdir(parents=True, exist_ok=True)
     index_csv = reports / "فهرس-القضايا-الرئيسي.csv"
     with open(index_csv, "w", newline="", encoding="utf-8-sig") as fh:
-        fields = ["الموكل", "المجلس", "المحكمة", "القسم", "رقم القضية",
+        fields = ["رقم الموكل", "الموكل", "المجلس", "المحكمة", "القسم", "رقم القضية",
                   "الطبيعة", "الخصم", "عدد الوثائق", "الجلسة القادمة",
                   "الحالة", "مسار القضية"]
         writer = csv.DictWriter(fh, fieldnames=fields)
@@ -1087,6 +1927,109 @@ def write_office_outputs(records: list[FileRecord], dest: Path) -> dict:
            or "لا تواريخ جلسات قادمة مستخرجة من الوثائق المتاحة.")
         + "\n\n> تواريخ مستخرجة آليًا، تُتحقق منها قبل الاعتماد.\n",
         encoding="utf-8")
+    # وثيقة المتابعة الشاملة الكبيرة: كل القضايا في وثيقة واحدة
+    # مرتبة بترتيب الفروع: الهيئات المستقلة أولًا ثم مجالس الولايات،
+    # وداخل الفرع بالمجلس ثم الهيئة ثم القسم ثم الموكل ثم الرقم،
+    # بصيغتين قابلتين للفتح والبحث: Markdown وHTML (RTL).
+    ordered = sorted(case_summaries, key=lambda x: (
+        BRANCH_ORDER.get(x["branch"], 99),
+        x["council"], x["court"], x["section"], x["client"],
+        x["case_number"]))
+    total_docs = sum(x["docs"] for x in ordered)
+    global_md = [
+        "# وثيقة المتابعة الشاملة — كل القضايا",
+        "",
+        f"- تاريخ الإنشاء الآلي: {today}",
+        f"- عدد القضايا: {len(ordered)}",
+        f"- عدد الوثائق المصنفة: {total_docs}",
+        "- الترتيب: الهيئات المستقلة أولًا (المحكمة العليا، مجلس "
+        "الدولة، المحاكم الإدارية للاستئناف، المحاكم التجارية "
+        "المتخصصة، محكمة التنازع، القضاء العسكري) ثم المجالس "
+        "القضائية بالولايات، وداخل الفرع: المجلس ← الهيئة ← "
+        "القسم/الغرفة ← الموكل ← رقم القضية",
+        "",
+        "> بيانات مستخرجة آليًا من الوثائق، تحتاج مراجعة المحامي "
+        "قبل الاعتماد. كل وثائق القضية الواحدة (نفس الرقم) في "
+        "مجلدها الخاص تحت هيئتها ومجلسها.",
+        "",
+    ]
+    current_branch = current_council = current_court = None
+    for x in ordered:
+        if x["branch"] != current_branch:
+            current_branch = x["branch"]
+            current_council = current_court = None
+            global_md += [f"## {current_branch}", ""]
+        if (x["branch"] == COUNCILS_DIR
+                and x["council"] != current_council):
+            current_council, current_court = x["council"], None
+            global_md += [f"### {current_council}", ""]
+        if x["court"] != current_court:
+            current_court = x["court"]
+            level = "####" if x["branch"] == COUNCILS_DIR else "###"
+            global_md += [f"{level} {current_court}", ""]
+        global_md += [
+            f"##### قضية {x['case_number']} — {x['client']}"
+            + (f" (موكل رقم {x['client_number']})"
+               if x["client_number"] else ""),
+            "",
+            f"- القسم/الفرع/الغرفة: {x['section']}",
+            f"- طبيعة القضية: {x['nature'] or 'غير محددة في الوثائق'}",
+            f"- الخصم: {x['opponent'] or 'غير مستخرج'}",
+            f"- عدد الوثائق: {x['docs']} ({'، '.join(x['types'])})",
+            f"- الجلسة القادمة: {x['next_hearing'] or 'غير محددة'}",
+            f"- الحالة: {'ناقص: ' + '؛ '.join(x['missing']) if x['missing'] else 'مكتمل ظاهريًا'}",
+            f"- مجلد القضية: {x['case_dir']}",
+            "- الوثائق:",
+        ]
+        for r in sorted(x["recs"],
+                        key=lambda y: y.classification.doc_date or "9999"):
+            global_md.append(
+                f"  - {r.new_name} ({r.classification.doc_type}"
+                f"{'، ' + r.classification.doc_date if r.classification.doc_date else ''})")
+        global_md.append("")
+    global_md_path = reports / "وثيقة-المتابعة-الشاملة.md"
+    global_md_path.write_text("\n".join(global_md), encoding="utf-8")
+
+    rows_html = "".join(
+        "<tr>"
+        f"<td>{html.escape(x['branch'])}</td>"
+        f"<td>{html.escape(x['council'])}</td>"
+        f"<td>{html.escape(x['court'])}</td>"
+        f"<td>{html.escape(x['section'])}</td>"
+        f"<td>{x['client_number'] or ''}</td>"
+        f"<td>{html.escape(x['client'])}</td>"
+        f"<td>{html.escape(x['case_number'])}</td>"
+        f"<td>{html.escape(x['opponent'] or 'غير مستخرج')}</td>"
+        f"<td>{x['docs']}</td>"
+        f"<td>{html.escape(x['next_hearing'] or '—')}</td>"
+        f"<td>{html.escape('ناقص' if x['missing'] else 'مكتمل ظاهريًا')}</td>"
+        f"<td>{html.escape(x['case_dir'])}</td>"
+        "</tr>" for x in ordered)
+    global_html_path = reports / "وثيقة-المتابعة-الشاملة.html"
+    global_html_path.write_text(
+        "<!DOCTYPE html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>"
+        "<title>وثيقة المتابعة الشاملة — كل القضايا</title>"
+        "<style>body{font-family:sans-serif;margin:2em}"
+        "table{border-collapse:collapse;width:100%}"
+        "th,td{border:1px solid #999;padding:.4em;text-align:right}"
+        "th{background:#eee}input{margin:1em 0;padding:.5em;width:60%}"
+        "</style></head><body>"
+        "<h1>وثيقة المتابعة الشاملة — كل القضايا</h1>"
+        f"<p>تاريخ الإنشاء الآلي: {today} — القضايا: {len(ordered)} — "
+        f"الوثائق المصنفة: {total_docs}. مرتبة بالهيئات المستقلة "
+        "أولًا ثم مجالس الولايات، وداخل الفرع بالمجلس والهيئة "
+        "والقسم والموكل ورقم القضية. بيانات مستخرجة آليًا تحتاج "
+        "مراجعة المحامي قبل الاعتماد.</p>"
+        "<input id='q' placeholder='ابحث برقم القضية أو الموكل أو الهيئة…' "
+        "oninput=\"document.querySelectorAll('tbody tr').forEach(r=>"
+        "r.style.display=r.textContent.includes(this.value)?'':'none')\">"
+        "<table><thead><tr><th>الفرع</th><th>المجلس/الجهة</th><th>الهيئة</th>"
+        "<th>القسم/الغرفة</th><th>رقم الموكل</th><th>الموكل</th>"
+        "<th>رقم القضية</th><th>الخصم</th><th>الوثائق</th>"
+        "<th>الجلسة القادمة</th><th>الحالة</th><th>مجلد القضية</th>"
+        f"</tr></thead><tbody>{rows_html}</tbody></table>"
+        "</body></html>", encoding="utf-8")
+
     search_path = reports / "فهرس-بحث.jsonl"
     with open(search_path, "w", encoding="utf-8") as fh:
         for r in records:
@@ -1096,7 +2039,9 @@ def write_office_outputs(records: list[FileRecord], dest: Path) -> dict:
                      "status": r.status, "text": r.text[:8000]},
                     ensure_ascii=False) + "\n")
     return {"cases": len(cases), "alerts": len(alerts),
-            "index": str(index_csv), "search": str(search_path)}
+            "index": str(index_csv), "search": str(search_path),
+            "global_followup": str(global_md_path),
+            "global_followup_html": str(global_html_path)}
 
 
 def search_archive(dest: Path, query: str) -> list[str]:
@@ -1139,14 +2084,15 @@ def write_reports(records: list[FileRecord], dest: Path,
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.writer(fh)
         writer.writerow(["الملف الأصلي", "الحالة", "سبب المراجعة", "المجلس",
-                         "المحكمة", "القسم", "الموكل", "الخصم", "رقم القضية",
+                         "المحكمة", "القسم", "رقم الموكل", "الموكل", "الخصم", "رقم القضية",
                          "طبيعة القضية", "نوع الوثيقة", "تاريخ الوثيقة",
                          "تاريخ الجلسة", "الثقة", "الاسم الجديد", "الوجهة",
                          "مكرر من", "طريقة الاستخراج", "الحجم (بايت)", "SHA-256"])
         for r in records:
             c = r.classification
             writer.writerow([str(r.source), r.status, c.review_reason,
-                             c.council, c.court, c.section, c.client,
+                             c.council, c.court, c.section,
+                             c.client_number or "", c.client,
                              c.opponent, c.case_number, c.nature, c.doc_type,
                              c.doc_date, c.hearing_date, c.confidence,
                              r.new_name, r.destination, r.duplicate_of,
@@ -1192,7 +2138,542 @@ th{{background:#16213e;color:#d4af37}} tr:nth-child(even){{background:#f4f4f8}}
 </tr></thead><tbody>{''.join(rows)}</tbody></table>
 </body></html>"""
     html_path.write_text(html_doc, encoding="utf-8")
+    write_duplicates_report(records, dest, dry_run)
     return csv_path, html_path
+
+
+def write_duplicates_report(records: list[FileRecord], dest: Path,
+                            dry_run: bool) -> Path | None:
+    """
+    تقرير المكررات داخل مجلدها الواحد: الأصل المحفوظ ومكان كل نسخة.
+    الحذف قرار المحامي وحده بعد المراجعة — التطبيق لا يحذف تلقائيًا.
+    """
+    duplicates = [r for r in records if r.status == "مكرر"]
+    if not duplicates:
+        return None
+    by_source = {str(r.source): r for r in records}
+    lines = [
+        "# المكررات الجاهزة للحذف بعد المراجعة",
+        "",
+        "كل ملف هنا مكرر حرفي (نفس بصمة SHA-256) لملف محفوظ في "
+        "مجلده الأصلي. التطبيق لم يحذف شيئًا: راجع القائمة ثم احذف "
+        "هذا المجلد بنفسك إن تأكدت.",
+        "",
+    ]
+    if dry_run:
+        lines += ["> وضع التجربة: لم يُنسخ أي ملف فعليًا بعد.", ""]
+    for r in duplicates:
+        kept = by_source.get(r.duplicate_of)
+        lines += [
+            f"## {r.source.name}",
+            f"- النسخة المكررة في المصدر: {r.source}",
+            f"- مكانها المعدّ للحذف: {r.destination}",
+            f"- الأصل المحفوظ في المصدر: {r.duplicate_of}",
+            "- الأصل المحفوظ في الأرشيف: "
+            + (kept.destination if kept and kept.destination
+               else "يُحسم عند التنظيم الفعلي"),
+            f"- بصمة SHA-256: {r.sha256}",
+            "",
+        ]
+    dup_dir = dest / DUPLICATES_DIR
+    dup_dir.mkdir(parents=True, exist_ok=True)
+    report = dup_dir / "تقرير-المكررات-للحذف.md"
+    report.write_text("\n".join(lines), encoding="utf-8")
+    return report
+
+
+# ---------------------------------------------------------------------------
+# مساعد Nemotron البصري (NVIDIA) — اختياري، معطَّل افتراضيًا، ثانوي
+# ---------------------------------------------------------------------------
+# حدود غير قابلة للتفاوض:
+# - القواعد المحلية هي الأصل؛ المساعد للملفات الملتبسة («للمراجعة») فقط.
+# - لا إرسال إلا بعد معاينة دقيقة وتحذير صريح وضغط المستعمل لكل ملف.
+# - المفتاح يدخله المستعمل بنفسه ويُحفظ مشفرًا في مخزن أسرار النظام؛
+#   لا مفتاح مدمجًا في البرنامج أبدًا، ولا يُطبع في السجلات أو الأخطاء.
+# - جواب النموذج اقتراح منظم مقيد بقوائم الهيئات والأقسام في التطبيق،
+#   يُتحقق منه محليًا، ولا تصنيف نهائي إلا بقبول المستعمل.
+# - سجل محلي بكل إرسال: التاريخ واسم الملف وبصمته والنموذج والحالة،
+#   دون حفظ نسخة من المحتوى المرسل.
+
+class NemotronError(Exception):
+    """خطأ مساعد Nemotron برسالة عربية آمنة (بلا مفتاح وبلا محتوى)."""
+
+
+@dataclass
+class NemotronPayload:
+    """ما سيُرسَل بالضبط: نص الطلب كاملًا والصور (نوع، بايتات)."""
+    prompt: str
+    images: list = field(default_factory=list)   # [(mime, bytes), ...]
+    kind: str = "نص"                            # نص / صورة / PDF مصوَّر
+
+
+def nemotron_key_path() -> Path:
+    """موضع المفتاح المشفر: %APPDATA% في Windows، وإلا مجلد إعدادات."""
+    appdata = os.environ.get("APPDATA", "").strip()
+    base = Path(appdata) if appdata else Path.home() / ".config"
+    return base / "ArchiveOrganizer" / "nvidia_api_key.dpapi"
+
+
+def _dpapi(data: bytes, protect: bool) -> bytes:
+    """تشفير/فك DPAPI في Windows عبر ctypes (مكتبة قياسية)."""
+    if sys.platform != "win32":
+        raise NemotronError(
+            "حفظ المفتاح المشفر بـ DPAPI متاح على Windows فقط؛ "
+            f"على هذا النظام اضبط متغير البيئة {NEMOTRON_API_KEY_ENV} بنفسك")
+    import ctypes
+    from ctypes import wintypes
+
+    class DataBlob(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD),
+                    ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    buf = ctypes.create_string_buffer(data, len(data))
+    blob_in = DataBlob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    blob_out = DataBlob()
+    crypt32 = ctypes.windll.crypt32
+    func = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
+    # وصف اختياري عند التشفير فقط؛ لا بيانات إضافية (entropy) حتى
+    # يبقى فك التشفير ممكنًا لنفس مستعمل Windows على نفس الجهاز.
+    ok = func(ctypes.byref(blob_in),
+              "ArchiveOrganizer NVIDIA API key" if protect else None,
+              None, None, None, 0, ctypes.byref(blob_out))
+    if not ok:
+        raise NemotronError("تعذّر تشفير/فك مفتاح API بـ DPAPI في Windows")
+    try:
+        return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(blob_out.pbData)
+
+
+_SECRET_ATTRS = ["application", "ArchiveOrganizer", "service", "nvidia-api"]
+
+
+def _secret_tool(*args: str, stdin: str | None = None) -> str | None:
+    """مخزن أسرار لينكس (GNOME Keyring/KWallet) عبر secret-tool إن وُجد.
+
+    يرجع stdout عند النجاح، وNone عند غياب الأداة أو فشلها.
+    المفتاح يمر عبر stdin فقط، لا في وسائط الأمر ولا في السجلات.
+    """
+    exe = shutil.which("secret-tool")
+    if not exe:
+        return None
+    try:
+        proc = subprocess.run(
+            [exe, *args], input=stdin, capture_output=True,
+            text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def save_nemotron_key(api_key: str) -> Path:
+    """يحفظ المفتاح مشفرًا: DPAPI في Windows، ومخزن أسرار النظام في لينكس.
+
+    لا يُكتب صريحًا أبدًا، ولا يُدمج في البرنامج.
+    """
+    key = (api_key or "").strip()
+    if not key:
+        raise NemotronError("المفتاح فارغ — أدخل مفتاح NVIDIA API أولًا")
+    if sys.platform == "win32":
+        path = nemotron_key_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(_dpapi(key.encode("utf-8"), protect=True))
+        return path
+    out = _secret_tool(
+        "store", "--label=ArchiveOrganizer NVIDIA API key",
+        *_SECRET_ATTRS, stdin=key)
+    if out is None:
+        raise NemotronError(
+            "مخزن أسرار لينكس (secret-tool / GNOME Keyring) غير متاح "
+            "على هذا النظام، فلم يُحفظ شيء صريحًا؛ اضبط متغير البيئة "
+            f"{NEMOTRON_API_KEY_ENV} بنفسك في جلسة التشغيل")
+    return nemotron_key_path()
+
+
+def load_nemotron_key() -> str:
+    """المفتاح من البيئة إن ضُبط، وإلا من مخزن أسرار النظام المشفر."""
+    env_key = os.environ.get(NEMOTRON_API_KEY_ENV, "").strip()
+    if env_key:
+        return env_key
+    if sys.platform == "win32":
+        path = nemotron_key_path()
+        if path.exists():
+            try:
+                return _dpapi(path.read_bytes(), protect=False).decode(
+                    "utf-8", "ignore").strip()
+            except NemotronError:
+                return ""
+        return ""
+    out = _secret_tool("lookup", *_SECRET_ATTRS)
+    return (out or "").strip()
+
+
+def delete_nemotron_key() -> bool:
+    if sys.platform != "win32":
+        return _secret_tool("clear", *_SECRET_ATTRS) is not None
+    path = nemotron_key_path()
+    if path.exists():
+        path.unlink()
+        return True
+    return False
+
+
+def _nemotron_image_bytes(path: Path) -> tuple[str, bytes]:
+    """صورة واحدة للإرسال: JPEG مضغوطة عند الحاجة، بحارس حجم."""
+    raw = path.read_bytes()
+    ext = path.suffix.lower()
+    mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+            ".png": "image/png", ".webp": "image/webp"}.get(ext, "")
+    if mime and len(raw) <= NEMOTRON_MAX_IMAGE_BYTES:
+        return mime, raw
+    # صيغة غير مدعومة بصريًا (tif/bmp) أو كبيرة: تحويل/ضغط بـ Pillow
+    try:
+        import io
+        from PIL import Image
+    except ImportError:
+        raise NemotronError(
+            "هذه الصورة بصيغة أو حجم لا يدعمه المساعد البصري، "
+            "ومكتبة Pillow غير متاحة لتحويلها — لم يُرسَل شيء") from None
+    with Image.open(io.BytesIO(raw)) as img:
+        img = img.convert("RGB")
+        img.thumbnail((2000, 2000))
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=85)
+    data = out.getvalue()
+    if len(data) > NEMOTRON_MAX_IMAGE_BYTES:
+        raise NemotronError("الصورة أكبر من حد المساعد حتى بعد الضغط — لم يُرسَل شيء")
+    return "image/jpeg", data
+
+
+def _nemotron_pdf_images(path: Path, max_pages: int = 2) -> list:
+    """تصوير أول صفحتين من PDF محليًا (pypdfium2) لقراءتهما بصريًا."""
+    try:
+        import io
+        import pypdfium2 as pdfium
+    except ImportError:
+        return []
+    images = []
+    try:
+        pdf = pdfium.PdfDocument(str(path))
+        try:
+            for i in range(min(max_pages, len(pdf))):
+                page = pdf[i]
+                bitmap = page.render(scale=2.0)
+                pil = bitmap.to_pil().convert("RGB")
+                out = io.BytesIO()
+                pil.save(out, "JPEG", quality=85)
+                data = out.getvalue()
+                if len(data) <= NEMOTRON_MAX_IMAGE_BYTES:
+                    images.append(("image/jpeg", data))
+        finally:
+            pdf.close()
+    except Exception:  # noqa: BLE001 — PDF صعب: يبقى النص المستخرج وحده
+        return []
+    return images
+
+
+def nemotron_allowed_courts() -> list[str]:
+    return sorted({name for name, _ in COURTS})
+
+
+def nemotron_allowed_sections() -> list[str]:
+    return sorted({name for name, _ in SECTIONS})
+
+
+def nemotron_allowed_doc_types() -> list[str]:
+    return [name for name, _ in DOC_TYPES] + [UNKNOWN_TYPE]
+
+
+def build_nemotron_payload(rec: FileRecord) -> NemotronPayload:
+    """
+    يبني ما سيُرسَل بالضبط لملف ملتبس واحد: طلب مقيد بقوائم
+    التطبيق + مقتطف النص العربي المستخرج + صور الصفحات عند وجودها.
+    اسم الملف لا يُرسَل (قد يحمل اسم موكل).
+    """
+    cls = rec.classification
+    excerpt = (rec.text or "").strip()[:NEMOTRON_MAX_TEXT_CHARS]
+    images: list = []
+    kind = "نص"
+    ext = rec.source.suffix.lower()
+    if ext in IMAGE_EXTS:
+        images = [_nemotron_image_bytes(rec.source)]
+        kind = "صورة"
+    elif ext == ".pdf":
+        images = _nemotron_pdf_images(rec.source)
+        kind = "PDF مصوَّر" if images else "نص"
+    if not excerpt and not images:
+        raise NemotronError(
+            "لا نص مستخرج ولا صورة قابلة للإرسال لهذا الملف — لم يُرسَل شيء")
+    courts = "، ".join(nemotron_allowed_courts())
+    sections = "، ".join(nemotron_allowed_sections())
+    doc_types = "، ".join(nemotron_allowed_doc_types())
+    prompt = f"""أنت مساعد ثانوي لتصنيف وثيقة قضائية جزائرية ملتبسة. القواعد المحلية عجزت عن حسمها، وجوابك اقتراح فقط يراجعه المحامي.
+
+اقرأ النص العربي و/أو صور الصفحات المرفقة، وحدد:
+- هيئة التسجيل من الترويسة أعلى الوثيقة حصرًا، لا من هيئة مذكورة في الوقائع.
+- الموكل فقط ممن ورد بعد «في حق» أو «الموكل» أو «موكلنا» أو «لفائدة» أو «لصالح» أو «نيابة عن»، باسمه الكامل كما هو.
+- الخصم فقط ممن ورد بعد «ضد» أو «الخصم».
+- رقم القضية بصيغة YY/NNNNN كما يظهر.
+- القسم/الغرفة/الفرع، ونوع الوثيقة.
+
+قيود صارمة:
+- court يجب أن تكون حرفيًا واحدة من هذه القائمة أو «غير محدد»: {courts}
+- section يجب أن تكون حرفيًا واحدة من هذه القائمة أو «غير محدد»: {sections}
+- doc_type يجب أن تكون حرفيًا واحدة من هذه القائمة: {doc_types}
+- لا تخترع هيئة أو قسمًا أو اسمًا أو رقمًا. عند الشك اكتب «غير محدد» في الحقل.
+- evidence مقتطف قصير حرفي من الوثيقة يدعم جوابك، أو «غير محدد».
+
+أجب بـ JSON فقط دون أي شرح خارجه، بهذه المفاتيح بالضبط:
+{{"court": "...", "section": "...", "case_number": "...", "client": "...", "opponent": "...", "doc_type": "...", "confidence": 0.0, "evidence": "...", "reason": "..."}}
+
+ما عرفته القواعد المحلية حتى الآن (قد يكون ناقصًا أو خاطئًا):
+- هيئة التسجيل: {cls.court}
+- القسم/الغرفة: {cls.section or 'غير محدد'}
+- رقم القضية: {cls.case_number}
+- الموكل: {cls.client or 'غير محدد'}
+- الخصم: {cls.opponent or 'غير محدد'}
+- نوع الوثيقة: {cls.doc_type}
+- سبب الالتباس: {cls.review_reason or 'غير محدد'}
+
+مقتطف النص المستخرج محليًا:
+---
+{excerpt or '(لا نص مستخرج — اعتمد على صور الصفحات)'}
+---"""
+    return NemotronPayload(prompt=prompt, images=images, kind=kind)
+
+
+def nemotron_preview_text(rec: FileRecord, payload: NemotronPayload) -> str:
+    """معاينة دقيقة لما سيُرسَل، تُعرض قبل أي إرسال."""
+    lines = [
+        NEMOTRON_WARNING,
+        "",
+        f"الملف (محليًا فقط، اسمه لا يُرسَل): {rec.source.name}",
+        f"النموذج: {NEMOTRON_MODEL}",
+        f"نقطة الاتصال: {NEMOTRON_URL}",
+        f"نوع الحمولة: {payload.kind} — صور مرفقة: {len(payload.images)}",
+    ]
+    for mime, data in payload.images:
+        lines.append(
+            f"  صورة {mime}، {len(data)} بايت، "
+            f"SHA-256: {hashlib.sha256(data).hexdigest()}")
+    lines += ["", "نص الطلب الذي سيُرسَل حرفيًا:", "", payload.prompt]
+    return "\n".join(lines)
+
+
+def build_nemotron_request(payload: NemotronPayload) -> dict:
+    content: list = [{"type": "text", "text": payload.prompt}]
+    for mime, data in payload.images:
+        content.append({
+            "type": "image_url",
+            "image_url": {
+                "url": f"data:{mime};base64,"
+                       + base64.b64encode(data).decode("ascii")},
+        })
+    return {
+        "model": NEMOTRON_MODEL,
+        "messages": [{"role": "user", "content": content}],
+        "temperature": 0,
+        "max_tokens": 8192,  # التفكير يستهلك رموزًا قبل الجواب
+        "stream": False,
+        "reasoning_effort": "low",
+    }
+
+
+def _clean_suggestion_name(value) -> str:
+    name = re.sub(r"\s+", " ", str(value or "")).strip(" :،.")
+    if not name or name == "غير محدد" or len(name) > 80:
+        return "غير محدد"
+    if len(name.split()) > 6 or any(ch.isdigit() for ch in name):
+        return "غير محدد"
+    return name
+
+
+def parse_nemotron_suggestion(data) -> dict:
+    """
+    يتحقق محليًا من جواب النموذج: هيئة/قسم/نوع خارج قوائم التطبيق
+    تُرفض إلى «غير محدد» حتى لا يخترع النموذج قسمًا غير موجود.
+    """
+    try:
+        content = data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise NemotronError("رد Nemotron بشكل غير متوقع") from None
+    if isinstance(content, list):  # أجزاء نصية محتملة
+        content = "".join(
+            part.get("text", "") for part in content
+            if isinstance(part, dict))
+    match = re.search(r"\{.*\}", str(content or ""), re.DOTALL)
+    if not match:
+        raise NemotronError("Nemotron لم يرجع JSON قابلًا للقراءة")
+    try:
+        raw = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        raise NemotronError("JSON من Nemotron غير صالح") from None
+    if not isinstance(raw, dict):
+        raise NemotronError("JSON من Nemotron بشكل غير متوقع")
+    court = str(raw.get("court") or "").strip()
+    if court not in nemotron_allowed_courts():
+        court = "غير محدد"
+    section = str(raw.get("section") or "").strip()
+    if section not in nemotron_allowed_sections():
+        section = "غير محدد"
+    doc_type = str(raw.get("doc_type") or "").strip()
+    if doc_type not in nemotron_allowed_doc_types():
+        doc_type = UNKNOWN_TYPE
+    case = str(raw.get("case_number") or "").strip()
+    if not re.fullmatch(r"\d{2}/\d{5}", case):
+        case = "غير محدد"
+    try:
+        confidence = float(raw.get("confidence") or 0)
+    except (TypeError, ValueError):
+        confidence = 0.0
+    return {
+        "court": court,
+        "section": section,
+        "case_number": case,
+        "client": _clean_suggestion_name(raw.get("client")),
+        "opponent": _clean_suggestion_name(raw.get("opponent")),
+        "doc_type": doc_type,
+        "confidence": max(0.0, min(1.0, confidence)),
+        "evidence": str(raw.get("evidence") or "غير محدد").strip()[:300],
+        "reason": str(raw.get("reason") or "").strip()[:300],
+    }
+
+
+def append_nemotron_log(dest: Path, rec: FileRecord, kind: str,
+                        status: str) -> Path:
+    """سجل محلي بكل إرسال، دون أي نسخة من المحتوى المرسل."""
+    reports = Path(dest) / REPORTS_DIR
+    reports.mkdir(parents=True, exist_ok=True)
+    path = reports / NEMOTRON_LOG_NAME
+    if not rec.sha256:
+        try:
+            rec.sha256 = sha256_of(rec.source)
+        except OSError:
+            rec.sha256 = ""
+    new_file = not path.exists()
+    with open(path, "a", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.writer(fh)
+        if new_file:
+            writer.writerow(["التاريخ", "اسم الملف", "SHA-256",
+                             "النموذج", "نوع الحمولة", "الحالة"])
+        writer.writerow([
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            rec.source.name, rec.sha256, NEMOTRON_MODEL, kind, status])
+    return path
+
+
+def nemotron_suggest(rec: FileRecord, payload: NemotronPayload,
+                     api_key: str, dest: Path, transport=None,
+                     timeout: int = NEMOTRON_TIMEOUT) -> dict:
+    """
+    يرسل الحمولة المعاينة سلفًا إلى NVIDIA ويرجع اقتراحًا متحققًا منه
+    محليًا. يُسجَّل الإرسال محليًا نجاحًا أو فشلًا، بلا محتوى وبلا مفتاح.
+    transport قابل للحقن في الاختبارات حتى لا يُتصل بالشبكة إطلاقًا.
+    """
+    key = (api_key or "").strip()
+    if not key:
+        raise NemotronError(
+            "مفتاح NVIDIA API غير مضبوط — أدخله في خانة المساعد واحفظه أولًا")
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    send = transport or _mistral_http_transport
+    try:
+        status, data = send(NEMOTRON_URL, headers,
+                            build_nemotron_request(payload), timeout)
+    except (urllib.error.URLError, socket.timeout, TimeoutError, OSError):
+        append_nemotron_log(dest, rec, payload.kind, "فشل اتصال")
+        raise NemotronError(
+            "تعذّر الاتصال بـ NVIDIA (شبكة أو مهلة منتهية)") from None
+    if status != 200:
+        append_nemotron_log(dest, rec, payload.kind, f"خطأ HTTP {status}")
+        if status in (401, 403):
+            raise NemotronError(
+                "NVIDIA رفضت المفتاح (401/403) — المفتاح غير صالح أو منتهي")
+        if status == 429:
+            raise NemotronError("NVIDIA: تجاوز حد المعدل (429) — أعد لاحقًا")
+        raise NemotronError(f"NVIDIA أرجعت خطأ HTTP {status}")
+    try:
+        suggestion = parse_nemotron_suggestion(data)
+    except NemotronError:
+        append_nemotron_log(dest, rec, payload.kind, "رد غير قابل للقراءة")
+        raise
+    append_nemotron_log(dest, rec, payload.kind, "اقتراح مستلم")
+    return suggestion
+
+
+def _classified_target_dir(dest: Path, cls: Classification) -> Path:
+    return dest.joinpath(*classified_parts(cls))
+
+
+def apply_nemotron_suggestion(rec: FileRecord, suggestion: dict,
+                              dest: Path, dry_run: bool) -> str:
+    """
+    تطبيق اقتراح قبله المستعمل صراحة: تحديث الحقول، وإن اكتملت
+    (موكل + رقم قضية + هيئة) صار مصنفًا ونُقلت نسخة المراجعة التي
+    أنشأها التطبيق إلى مجلدها — الأصل في المصدر لا يُلمس أبدًا.
+    """
+    cls = rec.classification
+    if suggestion["court"] != "غير محدد":
+        cls.court = suggestion["court"]
+        cls.council = council_for_court(cls.court)
+    if suggestion["section"] != "غير محدد":
+        cls.section = suggestion["section"]
+    # الأقسام مقيدة بهيئتها: الإدارية استعجالي/عادي فقط (والاستئناف
+    # غرفة مرقمة صريحة)، فلا قسم مخترع من النموذج يدخل المسار.
+    if cls.court.startswith("المحكمة الإدارية"):
+        allowed = {"القسم الاستعجالي", "القسم العادي"}
+        if cls.court.startswith("المحكمة الإدارية للاستئناف"):
+            allowed |= {"الغرفة الأولى", "الغرفة الثانية", "الغرفة الثالثة",
+                        "الغرفة الرابعة", "الغرفة الخامسة", "الغرف المجتمعة"}
+        if cls.section not in allowed:
+            cls.section = "القسم العادي"
+    if suggestion["case_number"] != "غير محدد":
+        cls.case_number = suggestion["case_number"]
+    if suggestion["client"] != "غير محدد":
+        cls.client = suggestion["client"]
+    if suggestion["opponent"] != "غير محدد":
+        cls.opponent = suggestion["opponent"]
+    if suggestion["doc_type"] != UNKNOWN_TYPE:
+        cls.doc_type = suggestion["doc_type"]
+    cls.nature = NATURE_BY_SECTION.get(cls.section, cls.nature)
+    cls.reasons.append(
+        f"اقتراح Nemotron قبله المستعمل (ثقة النموذج "
+        f"{suggestion['confidence']:.0%}): {suggestion['evidence']}")
+    complete = bool(cls.client and cls.case_number != UNKNOWN_CASE
+                    and cls.court != UNKNOWN_COURT)
+    if not complete:
+        return ("قُبل الاقتراح وحُدّثت الحقول، لكن الملف يبقى "
+                "«للمراجعة» لنقص موكل أو رقم قضية أو هيئة.")
+    cls.confidence = max(cls.confidence, 0.9)
+    cls.review_reason = ""
+    registry = _load_client_registry(dest)
+    if cls.client not in registry:
+        registry[cls.client] = max(registry.values(), default=0) + 1
+        if not dry_run:
+            _save_client_registry(dest, registry)
+    cls.client_number = registry[cls.client]
+    target_dir = _classified_target_dir(dest, cls)
+    rec.new_name = proposed_name(rec.source, cls)
+    old_copy = Path(rec.destination) if rec.destination else None
+    if dry_run:
+        rec.destination = str(target_dir / rec.new_name)
+        rec.status = "مصنف"
+        return "قُبل الاقتراح: صار الملف مصنفًا في خطة التجربة."
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = unique_dest(target_dir, rec.new_name)
+    if old_copy and old_copy.exists() and old_copy.resolve() != target.resolve():
+        shutil.move(str(old_copy), str(target))  # نسخة التطبيق، لا الأصل
+    else:
+        shutil.copy2(rec.source, target)
+    rec.destination = str(target)
+    rec.new_name = target.name
+    rec.status = "مصنف"
+    return f"قُبل الاقتراح وصار الملف مصنفًا: {target}"
 
 
 # ---------------------------------------------------------------------------
@@ -1220,6 +2701,7 @@ def run_cli(args: argparse.Namespace) -> int:
         print(f"قضايا مصنفة ببطاقة ومتابعة: {office['cases']} — "
               f"تنبيهات جلسات: {office['alerts']}")
         print(f"فهرس القضايا الرئيسي: {office['index']}")
+        print(f"وثيقة المتابعة الشاملة: {office['global_followup']}")
     summary = summarize(records)
     print("\n=== الملخص ===")
     for key, value in summary.items():
@@ -1270,8 +2752,8 @@ def run_gui() -> int:
 
     root = tk.Tk()
     root.title(_gui_text(f"{APP_NAME} — {VERSION}"))
-    root.geometry("760x560")
-    root.minsize(640, 480)
+    root.geometry("860x820")
+    root.minsize(680, 640)
 
     style = ttk.Style()
     try:
@@ -1283,6 +2765,12 @@ def run_gui() -> int:
     dry_var = tk.BooleanVar(value=True)  # التجربة أولًا افتراضيًا
     mistral_var = tk.BooleanVar(value=False)  # Mistral OCR مطفأ افتراضيًا
     waraqa_var = tk.BooleanVar(value=True)    # Waraqa المحلي مفعَّل افتراضيًا
+    # مساعد Nemotron: اختياري ومعطَّل افتراضيًا، ثانوي عند الالتباس فقط
+    nemotron_var = tk.BooleanVar(value=False)
+    nemotron_key_var = tk.StringVar()
+    ai_status_var = tk.StringVar(value="مساعد Nemotron معطَّل (القواعد المحلية هي الأصل).")
+    state = {"records": [], "source": None, "dest": None, "dry": True,
+             "review": []}
 
     frame = ttk.Frame(root, padding=16)
     frame.pack(fill="both", expand=True)
@@ -1313,7 +2801,8 @@ def run_gui() -> int:
                command=lambda: pick(dst_var, "اختر مجلد الوجهة")).grid(
         row=3, column=2, padx=6)
 
-    ttk.Checkbutton(frame, text=_gui_text("تجربة دون نسخ فعلي (dry-run) — يُنصح بها أولًا"),
+    ttk.Checkbutton(frame, text=_gui_text("وضع التجربة: تقارير فقط دون نسخ أو تنظيم "
+                    "(مفعَّل افتراضيًا — ألغِ التفعيل للتنظيم الفعلي)"),
                     variable=dry_var).grid(row=4, column=0, columnspan=3,
                                            sticky="w", pady=(8, 2))
 
@@ -1331,23 +2820,231 @@ def run_gui() -> int:
         variable=mistral_var).grid(row=6, column=0, columnspan=3,
                                    sticky="w", pady=(2, 8))
 
-    progress_bar = ttk.Progressbar(frame, mode="determinate")
-    progress_bar.grid(row=7, column=0, columnspan=3, sticky="ew", pady=6)
+    ttk.Checkbutton(
+        frame,
+        text=_gui_text("مساعد Nemotron البصري (NVIDIA) للملفات الملتبسة فقط "
+             "— اختياري ومعطَّل افتراضيًا، ثانوي والقواعد المحلية هي الأصل؛ "
+             "لا إرسال إلا بمعاينة وتحذير وضغطك لكل ملف"),
+        variable=nemotron_var).grid(row=7, column=0, columnspan=3,
+                                     sticky="w", pady=(2, 2))
 
-    log = tk.Text(frame, height=14, wrap="word")
-    log.grid(row=8, column=0, columnspan=3, sticky="nsew", pady=6)
+    ttk.Label(frame, text=_gui_text("مفتاح NVIDIA API (يُحفظ مشفرًا في مخزن أسرار النظام):")).grid(
+        row=8, column=0, sticky="e", pady=4)
+    ttk.Entry(frame, textvariable=nemotron_key_var, show="*").grid(
+        row=8, column=1, sticky="ew", pady=4)
+    key_btns = ttk.Frame(frame)
+    key_btns.grid(row=8, column=2, padx=6)
+    save_key_btn = ttk.Button(key_btns, text=_gui_text("حفظ المفتاح"))
+    save_key_btn.pack(side="left", padx=2)
+    delete_key_btn = ttk.Button(key_btns, text=_gui_text("حذف"))
+    delete_key_btn.pack(side="left", padx=2)
+
+    ttk.Label(frame, textvariable=ai_status_var, wraplength=780).grid(
+        row=9, column=0, columnspan=3, sticky="w", pady=(2, 6))
+
+    progress_bar = ttk.Progressbar(frame, mode="determinate")
+    progress_bar.grid(row=10, column=0, columnspan=3, sticky="ew", pady=6)
+
+    log = tk.Text(frame, height=10, wrap="word")
+    log.grid(row=11, column=0, columnspan=3, sticky="nsew", pady=6)
     log.tag_configure("rtl", justify="right")
-    frame.rowconfigure(8, weight=1)
+    frame.rowconfigure(11, weight=1)
+
+    ttk.Label(frame, text=_gui_text("ملفات «للمراجعة» الملتبسة (اختر ملفًا ثم اطلب اقتراح Nemotron):")).grid(
+        row=12, column=0, columnspan=3, sticky="w", pady=(6, 2))
+    review_list = tk.Listbox(frame, height=5)
+    review_list.grid(row=13, column=0, columnspan=3, sticky="ew", pady=2)
+    ask_btn = ttk.Button(
+        frame,
+        text=_gui_text("طلب اقتراح Nemotron للملف المختار (معاينة وتحذير قبل أي إرسال)"),
+        state="disabled")
+    ask_btn.grid(row=14, column=0, columnspan=3, pady=(2, 6))
 
     def say(message: str):
         log.insert("end", _gui_text(message) + "\n", "rtl")
         log.see("end")
         root.update_idletasks()
 
+    def refresh_key_status():
+        if load_nemotron_key():
+            ai_status_var.set(_gui_text(
+                "مفتاح NVIDIA API محفوظ مشفرًا. المساعد معطَّل حتى تفعّله، "
+                "ولا إرسال إلا بمعاينة وضغطك لكل ملف ملتبس."))
+        else:
+            ai_status_var.set(_gui_text(
+                "مساعد Nemotron معطَّل (القواعد المحلية هي الأصل). "
+                "لاستعماله: فعّله، أدخل مفتاح NVIDIA API، واضغط «حفظ المفتاح»."))
+
+    def save_key():
+        try:
+            save_nemotron_key(nemotron_key_var.get())
+        except NemotronError as exc:
+            messagebox.showerror(_gui_text(APP_NAME), _gui_text(str(exc)))
+            return
+        nemotron_key_var.set("")  # لا يبقى المفتاح ظاهرًا في الواجهة
+        refresh_key_status()
+        say("حُفظ مفتاح NVIDIA API مشفرًا في مخزن أسرار هذا الجهاز.")
+
+    def delete_key():
+        if delete_nemotron_key():
+            say("حُذف مفتاح NVIDIA API المحفوظ.")
+        refresh_key_status()
+
+    save_key_btn.config(command=save_key)
+    delete_key_btn.config(command=delete_key)
+    refresh_key_status()
+
+    def refresh_review():
+        state["review"] = [r for r in state["records"]
+                            if r.status == "للمراجعة"]
+        review_list.delete(0, "end")
+        for rec in state["review"]:
+            review_list.insert(
+                "end", _gui_text(
+                    f"{rec.source.name} — {rec.classification.review_reason}"))
+        ask_btn.config(state="normal" if state["review"] else "disabled")
+
+    def show_suggestion(rec, suggestion):
+        win = tk.Toplevel(root)
+        win.title(_gui_text("اقتراح Nemotron — اقتراح فقط، القرار لك"))
+        win.geometry("680x520")
+        text = tk.Text(win, wrap="word")
+        text.pack(fill="both", expand=True, padx=12, pady=12)
+        text.insert("end", _gui_text(
+            f"الملف: {rec.source.name}\n"
+            f"هيئة التسجيل: {suggestion['court']}\n"
+            f"القسم/الغرفة: {suggestion['section']}\n"
+            f"رقم القضية: {suggestion['case_number']}\n"
+            f"الموكل: {suggestion['client']}\n"
+            f"الخصم: {suggestion['opponent']}\n"
+            f"نوع الوثيقة: {suggestion['doc_type']}\n"
+            f"ثقة النموذج: {suggestion['confidence']:.0%}\n"
+            f"الدليل من الوثيقة: {suggestion['evidence']}\n"
+            f"تعليل النموذج: {suggestion['reason']}\n\n"
+            "هذا اقتراح فقط. القبول يحدّث الحقول، وإن اكتملت صار "
+            "الملف مصنفًا ونُقلت نسخة المراجعة إلى مجلدها؛ الأصل "
+            "في المصدر لا يُلمس."))
+        text.config(state="disabled")
+        btns = ttk.Frame(win)
+        btns.pack(pady=10)
+
+        def accept():
+            message = apply_nemotron_suggestion(
+                rec, suggestion, state["dest"], state["dry"])
+            say(message)
+            write_reports(state["records"], state["dest"],
+                          state["source"], state["dry"])
+            if not state["dry"]:
+                write_office_outputs(state["records"], state["dest"])
+            refresh_review()
+            win.destroy()
+
+        ttk.Button(btns, text=_gui_text("قبول الاقتراح"),
+                   command=accept).pack(side="left", padx=6)
+        ttk.Button(btns, text=_gui_text("رفض — يبقى للمراجعة"),
+                   command=win.destroy).pack(side="left", padx=6)
+
+    def ask_nemotron():
+        if not nemotron_var.get():
+            messagebox.showwarning(
+                _gui_text(APP_NAME),
+                _gui_text("فعّل خانة مساعد Nemotron أولًا. هو اختياري "
+                          "ومعطَّل افتراضيًا، والقواعد المحلية هي الأصل."))
+            return
+        selection = review_list.curselection()
+        if not selection:
+            messagebox.showwarning(_gui_text(APP_NAME),
+                                   _gui_text("اختر ملفًا ملتبسًا من قائمة «للمراجعة» أولًا."))
+            return
+        rec = state["review"][selection[0]]
+        api_key = load_nemotron_key()
+        if not api_key:
+            messagebox.showwarning(
+                _gui_text(APP_NAME),
+                _gui_text("أدخل مفتاح NVIDIA API واحفظه أولًا "
+                          "(يُحفظ مشفرًا في مخزن أسرار جهازك)."))
+            return
+        try:
+            payload = build_nemotron_payload(rec)
+        except NemotronError as exc:
+            messagebox.showerror(_gui_text(APP_NAME), _gui_text(str(exc)))
+            return
+        # معاينة دقيقة وتحذير صريح قبل أي إرسال — لا إرسال صامت أبدًا
+        win = tk.Toplevel(root)
+        win.title(_gui_text("معاينة ما سيُرسَل إلى NVIDIA — تحذير"))
+        win.geometry("760x620")
+        text = tk.Text(win, wrap="word")
+        text.pack(fill="both", expand=True, padx=12, pady=12)
+        text.insert("end", _gui_text(nemotron_preview_text(rec, payload)))
+        text.config(state="disabled")
+        btns = ttk.Frame(win)
+        btns.pack(pady=10)
+
+        def send_now():
+            win.destroy()
+            ask_btn.config(state="disabled")
+            ai_status_var.set(_gui_text(
+                "الآن نموذج Nemotron يستعمل الذكاء الاصطناعي في فحص "
+                f"الملف «{rec.source.name}» من أجل أرشفته…"))
+            say(f"الآن نموذج Nemotron يفحص بالذكاء الاصطناعي: {rec.source.name}")
+            progress_bar.config(mode="indeterminate")
+            progress_bar.start(12)
+            import queue
+            import threading
+            results: queue.Queue = queue.Queue()
+
+            def worker():
+                try:
+                    results.put(("ok", nemotron_suggest(
+                        rec, payload, api_key, state["dest"])))
+                except NemotronError as exc:
+                    results.put(("error", str(exc)))
+                except Exception as exc:  # noqa: BLE001
+                    results.put(("error", f"خطأ غير متوقع ({type(exc).__name__})"))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+            def poll():
+                try:
+                    kind, value = results.get_nowait()
+                except queue.Empty:
+                    root.after(200, poll)
+                    return
+                progress_bar.stop()
+                progress_bar.config(mode="determinate", value=0)
+                ask_btn.config(state="normal")
+                if kind == "error":
+                    ai_status_var.set(_gui_text(f"مساعد Nemotron: {value}"))
+                    say(f"مساعد Nemotron: {value}")
+                    messagebox.showerror(_gui_text(APP_NAME), _gui_text(value))
+                else:
+                    ai_status_var.set(_gui_text(
+                        "وصل اقتراح Nemotron. راجعه واقبله أو ارفضه — "
+                        "لا تصنيف نهائي إلا بقبولك."))
+                    show_suggestion(rec, value)
+
+            root.after(200, poll)
+
+        ttk.Button(btns, text=_gui_text("إرسال الآن إلى NVIDIA"),
+                   command=send_now).pack(side="left", padx=6)
+        ttk.Button(btns, text=_gui_text("إلغاء — لا ترسل شيئًا"),
+                   command=win.destroy).pack(side="left", padx=6)
+
+    ask_btn.config(command=ask_nemotron)
+
     def start():
         source, dest = src_var.get().strip(), dst_var.get().strip()
         if not source or not dest:
             messagebox.showwarning(_gui_text(APP_NAME), _gui_text("اختر مجلد المصدر ومجلد الوجهة أولًا."))
+            return
+        if dry_var.get():
+            say("وضع التجربة مفعَّل: ستُكتب التقارير فقط، دون نسخ أو تنظيم فعلي. "
+                "للتنظيم الفعلي ألغِ تفعيل خانة «وضع التجربة» ثم أعد البدء.")
+        elif not messagebox.askyesno(
+                _gui_text(APP_NAME),
+                _gui_text("سيبدأ التنظيم الفعلي: نسخ الملفات إلى مجلد الوجهة "
+                          "دون نقل أو حذف الأصول. هل تواصل؟")):
+            say("أُلغي التنظيم الفعلي قبل البدء.")
             return
         if mistral_var.get():
             say(MISTRAL_WARNING)
@@ -1363,18 +3060,33 @@ def run_gui() -> int:
                                dry_run=dry_var.get(), progress=progress,
                                mistral_ocr=mistral_var.get(),
                                waraqa=waraqa_var.get())
+            state.update(records=records, source=Path(source),
+                         dest=Path(dest), dry=dry_var.get())
+            refresh_review()
+            if state["review"]:
+                say(f"ملفات ملتبسة للمراجعة: {len(state['review'])} — "
+                    "يمكنك اختيار ملف وطلب اقتراح Nemotron إن فعّلت "
+                    "المساعد، بمعاينة وتحذير قبل أي إرسال.")
             csv_path, html_path = write_reports(
                 records, Path(dest), Path(source), dry_var.get())
             if not dry_var.get():
                 office = write_office_outputs(records, Path(dest))
                 say(f"قضايا ببطاقة ومتابعة: {office['cases']} — "
                     f"تنبيهات جلسات: {office['alerts']}")
+            say(f"وثيقة المتابعة الشاملة: {office['global_followup']}")
             summary = summarize(records)
             say("\n=== الملخص ===")
             for key, value in summary.items():
                 say(f"{key}: {value}")
             say(f"التقرير: {html_path}")
-            messagebox.showinfo(_gui_text(APP_NAME), _gui_text("انتهى العمل. راجع التقرير ومجلد «للمراجعة»."))
+            if dry_var.get():
+                messagebox.showinfo(
+                    _gui_text(APP_NAME),
+                    _gui_text("انتهت التجربة: كُتبت التقارير فقط ولم يُنسخ أو يُنظَّم "
+                              "أي ملف. للتنظيم الفعلي ألغِ تفعيل خانة «وضع التجربة» "
+                              "ثم اضغط «ابدأ الأرشفة» من جديد."))
+            else:
+                messagebox.showinfo(_gui_text(APP_NAME), _gui_text("انتهى التنظيم الفعلي. راجع التقرير ومجلدات المراجعة."))
         except Exception as exc:  # noqa: BLE001
             messagebox.showerror(_gui_text(APP_NAME), _gui_text(f"حدث خطأ:\n{exc}"))
             say(f"خطأ: {exc}")
@@ -1382,7 +3094,7 @@ def run_gui() -> int:
             start_btn.config(state="normal")
 
     start_btn = ttk.Button(frame, text=_gui_text("ابدأ الأرشفة"), command=start)
-    start_btn.grid(row=9, column=0, columnspan=3, pady=10)
+    start_btn.grid(row=15, column=0, columnspan=3, pady=10)
 
     if not waraqa_available():
         say("ملاحظة: حزمة waraqa غير مثبّتة — الصور والممسوحات ستذهب "
