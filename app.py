@@ -20,7 +20,7 @@ OCR المحلي الافتراضي للصور وPDF الممسوح بلا نص 
 (PDF ممسوح / صور) إلى خوادم Mistral لقراءتها. المفتاح يُقرأ حصرًا من
 متغير البيئة MISTRAL_API_KEY، ولا يُكتب في الكود أو التقارير أبدًا.
 
-مساعد Nemotron البصري (NVIDIA) اختياري ومعطَّل افتراضيًا وثانوي:
+مساعد Gemini البصري (Google) اختياري ومعطَّل افتراضيًا وثانوي:
 القواعد المحلية هي الأصل، ولا يُستدعى إلا لملف ملتبس ذهب إلى
 «للمراجعة»، وبعد معاينة دقيقة لما سيُرسَل وتحذير صريح وضغط
 المستعمل لكل ملف على حدة. جوابه اقتراح فقط لا تصنيف نهائي إلا
@@ -57,7 +57,7 @@ from datetime import datetime
 from pathlib import Path
 
 APP_NAME = "منظّم أرشيف مكتب المحاماة"
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 
 # Mistral OCR (اختياري، مطفأ افتراضيًا) — انظر التحذير في README
 MISTRAL_OCR_URL = "https://api.mistral.ai/v1/ocr"
@@ -71,21 +71,21 @@ MISTRAL_WARNING = (
     "لملفات موكلي الزملاء يلزم موافقتهم الكتابية قبل ذلك. "
     "الوضع المحلي يبقى هو الافتراضي."
 )
-# مساعد Nemotron البصري (NVIDIA) — اختياري، معطَّل افتراضيًا، ثانوي
-# عند الالتباس فقط. النموذج ونقطة الاتصال من وثائق NVIDIA الرسمية:
-# https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
-NEMOTRON_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
-NEMOTRON_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
-NEMOTRON_API_KEY_ENV = "NVIDIA_API_KEY"
-NEMOTRON_TIMEOUT = 180
-NEMOTRON_MAX_IMAGE_BYTES = 6 * 1024 * 1024
-NEMOTRON_MAX_TEXT_CHARS = 6000
-NEMOTRON_LOG_NAME = "سجل-مساعد-Nemotron.csv"
-NEMOTRON_WARNING = (
-    "تحذير صريح: سيغادر محتوى هذا الملف جهازك إلى خوادم NVIDIA "
-    "لفحصه بنموذج Nemotron البصري. الخدمة المجانية تجريبية "
-    "(API Trial) وشروط NVIDIA تمنع إدخال المعلومات السرية أو "
-    "البيانات الشخصية، فلا ترسل ملف موكل إلا بقرارك الواعي. "
+# مساعد Gemini البصري (Google) — اختياري، معطَّل افتراضيًا، ثانوي
+# عند الالتباس فقط. حلّ محل Nemotron في 0.9.0 بعد تعطل فحص الصور
+# عند NVIDIA (503 متكرر) ونجاح Gemini على عينة وهمية مشوهة.
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_URL = ("https://generativelanguage.googleapis.com/v1beta/models/"
+              f"{GEMINI_MODEL}:generateContent")
+GEMINI_API_KEY_ENV = "GEMINI_API_KEY"
+GEMINI_TIMEOUT = 180
+GEMINI_MAX_IMAGE_BYTES = 6 * 1024 * 1024
+GEMINI_MAX_TEXT_CHARS = 6000
+GEMINI_LOG_NAME = "سجل-مساعد-Gemini.csv"
+GEMINI_WARNING = (
+    "تحذير صريح: سيغادر محتوى هذا الملف جهازك إلى خوادم Google "
+    "لفحصه بنموذج Gemini البصري بمفتاحك أنت، ضمن حصة مفتاحك "
+    "وحدودها. فلا ترسل ملف موكل إلا بقرارك الواعي. "
     "لن يُرسَل شيء إلا بضغطك «إرسال الآن» لهذا الملف وحده، "
     "وجواب النموذج اقتراح فقط لا تصنيف نهائي إلا بقبولك."
 )
@@ -137,6 +137,9 @@ COURT_PARENT = {
     "محكمة البليدة": "مجلس قضاء البليدة",
     "محكمة بوفاريك": "مجلس قضاء البليدة",
     "محكمة العفرون": "مجلس قضاء البليدة",
+    "محكمة بوينان": "مجلس قضاء البليدة",
+    "محكمة الأربعاء": "مجلس قضاء البليدة",
+    "محكمة أولاد يعيش": "مجلس قضاء البليدة",
     "محكمة تيبازة": "مجلس قضاء تيبازة",
     "محكمة القليعة": "مجلس قضاء تيبازة",
     "محكمة حجوط": "مجلس قضاء تيبازة",
@@ -280,6 +283,9 @@ COURTS: list[tuple[str, list[str]]] = [
     ("محكمة البليدة", ["محكمة البليدة"]),
     ("محكمة بوفاريك", ["محكمة بوفاريك", "بوفاريك"]),
     ("محكمة العفرون", ["محكمة العفرون", "العفرون"]),
+    ("محكمة بوينان", ["محكمة بوينان", "بوينان", "bouinan"]),
+    ("محكمة الأربعاء", ["محكمة الأربعاء", "الأربعاء البليدة", "larbaa"]),
+    ("محكمة أولاد يعيش", ["محكمة أولاد يعيش", "أولاد يعيش", "ouled yaich"]),
     ("مجلس قضاء تيبازة", ["مجلس قضاء تيبازة", "cour de tipaza"]),
     ("محكمة تيبازة", ["محكمة تيبازة"]),
     ("محكمة القليعة", ["محكمة القليعة", "القليعة"]),
@@ -2183,7 +2189,7 @@ def write_duplicates_report(records: list[FileRecord], dest: Path,
 
 
 # ---------------------------------------------------------------------------
-# مساعد Nemotron البصري (NVIDIA) — اختياري، معطَّل افتراضيًا، ثانوي
+# مساعد Gemini البصري (Google) — اختياري، معطَّل افتراضيًا، ثانوي
 # ---------------------------------------------------------------------------
 # حدود غير قابلة للتفاوض:
 # - القواعد المحلية هي الأصل؛ المساعد للملفات الملتبسة («للمراجعة») فقط.
@@ -2195,31 +2201,31 @@ def write_duplicates_report(records: list[FileRecord], dest: Path,
 # - سجل محلي بكل إرسال: التاريخ واسم الملف وبصمته والنموذج والحالة،
 #   دون حفظ نسخة من المحتوى المرسل.
 
-class NemotronError(Exception):
-    """خطأ مساعد Nemotron برسالة عربية آمنة (بلا مفتاح وبلا محتوى)."""
+class GeminiError(Exception):
+    """خطأ مساعد Gemini برسالة عربية آمنة (بلا مفتاح وبلا محتوى)."""
 
 
 @dataclass
-class NemotronPayload:
+class GeminiPayload:
     """ما سيُرسَل بالضبط: نص الطلب كاملًا والصور (نوع، بايتات)."""
     prompt: str
     images: list = field(default_factory=list)   # [(mime, bytes), ...]
     kind: str = "نص"                            # نص / صورة / PDF مصوَّر
 
 
-def nemotron_key_path() -> Path:
+def gemini_key_path() -> Path:
     """موضع المفتاح المشفر: %APPDATA% في Windows، وإلا مجلد إعدادات."""
     appdata = os.environ.get("APPDATA", "").strip()
     base = Path(appdata) if appdata else Path.home() / ".config"
-    return base / "ArchiveOrganizer" / "nvidia_api_key.dpapi"
+    return base / "ArchiveOrganizer" / "gemini_api_key.dpapi"
 
 
 def _dpapi(data: bytes, protect: bool) -> bytes:
     """تشفير/فك DPAPI في Windows عبر ctypes (مكتبة قياسية)."""
     if sys.platform != "win32":
-        raise NemotronError(
+        raise GeminiError(
             "حفظ المفتاح المشفر بـ DPAPI متاح على Windows فقط؛ "
-            f"على هذا النظام اضبط متغير البيئة {NEMOTRON_API_KEY_ENV} بنفسك")
+            f"على هذا النظام اضبط متغير البيئة {GEMINI_API_KEY_ENV} بنفسك")
     import ctypes
     from ctypes import wintypes
 
@@ -2235,17 +2241,17 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
     # وصف اختياري عند التشفير فقط؛ لا بيانات إضافية (entropy) حتى
     # يبقى فك التشفير ممكنًا لنفس مستعمل Windows على نفس الجهاز.
     ok = func(ctypes.byref(blob_in),
-              "ArchiveOrganizer NVIDIA API key" if protect else None,
+              "ArchiveOrganizer Gemini API key" if protect else None,
               None, None, None, 0, ctypes.byref(blob_out))
     if not ok:
-        raise NemotronError("تعذّر تشفير/فك مفتاح API بـ DPAPI في Windows")
+        raise GeminiError("تعذّر تشفير/فك مفتاح API بـ DPAPI في Windows")
     try:
         return ctypes.string_at(blob_out.pbData, blob_out.cbData)
     finally:
         ctypes.windll.kernel32.LocalFree(blob_out.pbData)
 
 
-_SECRET_ATTRS = ["application", "ArchiveOrganizer", "service", "nvidia-api"]
+_SECRET_ATTRS = ["application", "ArchiveOrganizer", "service", "gemini-api"]
 
 
 def _secret_tool(*args: str, stdin: str | None = None) -> str | None:
@@ -2268,72 +2274,72 @@ def _secret_tool(*args: str, stdin: str | None = None) -> str | None:
     return proc.stdout
 
 
-def save_nemotron_key(api_key: str) -> Path:
+def save_gemini_key(api_key: str) -> Path:
     """يحفظ المفتاح مشفرًا: DPAPI في Windows، ومخزن أسرار النظام في لينكس.
 
     لا يُكتب صريحًا أبدًا، ولا يُدمج في البرنامج.
     """
     key = (api_key or "").strip()
     if not key:
-        raise NemotronError("المفتاح فارغ — أدخل مفتاح NVIDIA API أولًا")
+        raise GeminiError("المفتاح فارغ — أدخل مفتاح Gemini API أولًا")
     if sys.platform == "win32":
-        path = nemotron_key_path()
+        path = gemini_key_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(_dpapi(key.encode("utf-8"), protect=True))
         return path
     out = _secret_tool(
-        "store", "--label=ArchiveOrganizer NVIDIA API key",
+        "store", "--label=ArchiveOrganizer Gemini API key",
         *_SECRET_ATTRS, stdin=key)
     if out is None:
-        raise NemotronError(
+        raise GeminiError(
             "مخزن أسرار لينكس (secret-tool / GNOME Keyring) غير متاح "
             "على هذا النظام، فلم يُحفظ شيء صريحًا؛ اضبط متغير البيئة "
-            f"{NEMOTRON_API_KEY_ENV} بنفسك في جلسة التشغيل")
-    return nemotron_key_path()
+            f"{GEMINI_API_KEY_ENV} بنفسك في جلسة التشغيل")
+    return gemini_key_path()
 
 
-def load_nemotron_key() -> str:
+def load_gemini_key() -> str:
     """المفتاح من البيئة إن ضُبط، وإلا من مخزن أسرار النظام المشفر."""
-    env_key = os.environ.get(NEMOTRON_API_KEY_ENV, "").strip()
+    env_key = os.environ.get(GEMINI_API_KEY_ENV, "").strip()
     if env_key:
         return env_key
     if sys.platform == "win32":
-        path = nemotron_key_path()
+        path = gemini_key_path()
         if path.exists():
             try:
                 return _dpapi(path.read_bytes(), protect=False).decode(
                     "utf-8", "ignore").strip()
-            except NemotronError:
+            except GeminiError:
                 return ""
         return ""
     out = _secret_tool("lookup", *_SECRET_ATTRS)
     return (out or "").strip()
 
 
-def delete_nemotron_key() -> bool:
+def delete_gemini_key() -> bool:
     if sys.platform != "win32":
         return _secret_tool("clear", *_SECRET_ATTRS) is not None
-    path = nemotron_key_path()
+    path = gemini_key_path()
     if path.exists():
         path.unlink()
         return True
     return False
 
 
-def _nemotron_image_bytes(path: Path) -> tuple[str, bytes]:
+def _gemini_image_bytes(path: Path) -> tuple[str, bytes]:
     """صورة واحدة للإرسال: JPEG مضغوطة عند الحاجة، بحارس حجم."""
     raw = path.read_bytes()
     ext = path.suffix.lower()
     mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
             ".png": "image/png", ".webp": "image/webp"}.get(ext, "")
-    if mime and len(raw) <= NEMOTRON_MAX_IMAGE_BYTES:
+    if mime and len(raw) <= GEMINI_MAX_IMAGE_BYTES:
         return mime, raw
     # صيغة غير مدعومة بصريًا (tif/bmp) أو كبيرة: تحويل/ضغط بـ Pillow
     try:
         import io
         from PIL import Image
     except ImportError:
-        raise NemotronError(
+        raise GeminiError(
             "هذه الصورة بصيغة أو حجم لا يدعمه المساعد البصري، "
             "ومكتبة Pillow غير متاحة لتحويلها — لم يُرسَل شيء") from None
     with Image.open(io.BytesIO(raw)) as img:
@@ -2342,12 +2348,12 @@ def _nemotron_image_bytes(path: Path) -> tuple[str, bytes]:
         out = io.BytesIO()
         img.save(out, "JPEG", quality=85)
     data = out.getvalue()
-    if len(data) > NEMOTRON_MAX_IMAGE_BYTES:
-        raise NemotronError("الصورة أكبر من حد المساعد حتى بعد الضغط — لم يُرسَل شيء")
+    if len(data) > GEMINI_MAX_IMAGE_BYTES:
+        raise GeminiError("الصورة أكبر من حد المساعد حتى بعد الضغط — لم يُرسَل شيء")
     return "image/jpeg", data
 
 
-def _nemotron_pdf_images(path: Path, max_pages: int = 2) -> list:
+def _gemini_pdf_images(path: Path, max_pages: int = 2) -> list:
     """تصوير أول صفحتين من PDF محليًا (pypdfium2) لقراءتهما بصريًا."""
     try:
         import io
@@ -2365,7 +2371,7 @@ def _nemotron_pdf_images(path: Path, max_pages: int = 2) -> list:
                 out = io.BytesIO()
                 pil.save(out, "JPEG", quality=85)
                 data = out.getvalue()
-                if len(data) <= NEMOTRON_MAX_IMAGE_BYTES:
+                if len(data) <= GEMINI_MAX_IMAGE_BYTES:
                     images.append(("image/jpeg", data))
         finally:
             pdf.close()
@@ -2374,49 +2380,49 @@ def _nemotron_pdf_images(path: Path, max_pages: int = 2) -> list:
     return images
 
 
-def nemotron_allowed_courts() -> list[str]:
+def gemini_allowed_courts() -> list[str]:
     return sorted({name for name, _ in COURTS})
 
 
-def nemotron_allowed_sections() -> list[str]:
+def gemini_allowed_sections() -> list[str]:
     return sorted({name for name, _ in SECTIONS})
 
 
-def nemotron_allowed_doc_types() -> list[str]:
+def gemini_allowed_doc_types() -> list[str]:
     return [name for name, _ in DOC_TYPES] + [UNKNOWN_TYPE]
 
 
-def build_nemotron_payload(rec: FileRecord) -> NemotronPayload:
+def build_gemini_payload(rec: FileRecord) -> GeminiPayload:
     """
     يبني ما سيُرسَل بالضبط لملف ملتبس واحد: طلب مقيد بقوائم
     التطبيق + مقتطف النص العربي المستخرج + صور الصفحات عند وجودها.
     اسم الملف لا يُرسَل (قد يحمل اسم موكل).
     """
     cls = rec.classification
-    excerpt = (rec.text or "").strip()[:NEMOTRON_MAX_TEXT_CHARS]
+    excerpt = (rec.text or "").strip()[:GEMINI_MAX_TEXT_CHARS]
     images: list = []
     kind = "نص"
     ext = rec.source.suffix.lower()
     if ext in IMAGE_EXTS:
-        images = [_nemotron_image_bytes(rec.source)]
+        images = [_gemini_image_bytes(rec.source)]
         kind = "صورة"
     elif ext == ".pdf":
-        images = _nemotron_pdf_images(rec.source)
+        images = _gemini_pdf_images(rec.source)
         kind = "PDF مصوَّر" if images else "نص"
     if not excerpt and not images:
-        raise NemotronError(
+        raise GeminiError(
             "لا نص مستخرج ولا صورة قابلة للإرسال لهذا الملف — لم يُرسَل شيء")
-    courts = "، ".join(nemotron_allowed_courts())
-    sections = "، ".join(nemotron_allowed_sections())
-    doc_types = "، ".join(nemotron_allowed_doc_types())
+    courts = "، ".join(gemini_allowed_courts())
+    sections = "، ".join(gemini_allowed_sections())
+    doc_types = "، ".join(gemini_allowed_doc_types())
     prompt = f"""أنت مساعد ثانوي لتصنيف وثيقة قضائية جزائرية ملتبسة. القواعد المحلية عجزت عن حسمها، وجوابك اقتراح فقط يراجعه المحامي.
 
 اقرأ النص العربي و/أو صور الصفحات المرفقة، وحدد:
 - هيئة التسجيل من الترويسة أعلى الوثيقة حصرًا، لا من هيئة مذكورة في الوقائع.
 - الموكل فقط ممن ورد بعد «في حق» أو «الموكل» أو «موكلنا» أو «لفائدة» أو «لصالح» أو «نيابة عن»، باسمه الكامل كما هو.
 - الخصم فقط ممن ورد بعد «ضد» أو «الخصم».
-- رقم القضية بصيغة YY/NNNNN كما يظهر.
-- القسم/الغرفة/الفرع، ونوع الوثيقة.
+- رقم القضية بصيغة YY/NNNNN (السنة أولًا ثم الرقم، من اليسار إلى اليمين) كما يظهر، ولا تعكسه بسبب اتجاه النص العربي.
+- القسم/الغرفة/الفرع، ونوع الوثيقة، والموضوع كما يظهر، وتاريخ الجلسة إن وُجد بصيغة YYYY-MM-DD.
 
 قيود صارمة:
 - court يجب أن تكون حرفيًا واحدة من هذه القائمة أو «غير محدد»: {courts}
@@ -2426,7 +2432,7 @@ def build_nemotron_payload(rec: FileRecord) -> NemotronPayload:
 - evidence مقتطف قصير حرفي من الوثيقة يدعم جوابك، أو «غير محدد».
 
 أجب بـ JSON فقط دون أي شرح خارجه، بهذه المفاتيح بالضبط:
-{{"court": "...", "section": "...", "case_number": "...", "client": "...", "opponent": "...", "doc_type": "...", "confidence": 0.0, "evidence": "...", "reason": "..."}}
+{{"court": "...", "section": "...", "case_number": "...", "client": "...", "opponent": "...", "doc_type": "...", "subject": "...", "hearing_date": "...", "confidence": 0.0, "evidence": "...", "reason": "..."}}
 
 ما عرفته القواعد المحلية حتى الآن (قد يكون ناقصًا أو خاطئًا):
 - هيئة التسجيل: {cls.court}
@@ -2441,17 +2447,17 @@ def build_nemotron_payload(rec: FileRecord) -> NemotronPayload:
 ---
 {excerpt or '(لا نص مستخرج — اعتمد على صور الصفحات)'}
 ---"""
-    return NemotronPayload(prompt=prompt, images=images, kind=kind)
+    return GeminiPayload(prompt=prompt, images=images, kind=kind)
 
 
-def nemotron_preview_text(rec: FileRecord, payload: NemotronPayload) -> str:
+def gemini_preview_text(rec: FileRecord, payload: GeminiPayload) -> str:
     """معاينة دقيقة لما سيُرسَل، تُعرض قبل أي إرسال."""
     lines = [
-        NEMOTRON_WARNING,
+        GEMINI_WARNING,
         "",
         f"الملف (محليًا فقط، اسمه لا يُرسَل): {rec.source.name}",
-        f"النموذج: {NEMOTRON_MODEL}",
-        f"نقطة الاتصال: {NEMOTRON_URL}",
+        f"النموذج: {GEMINI_MODEL}",
+        f"نقطة الاتصال: {GEMINI_URL}",
         f"نوع الحمولة: {payload.kind} — صور مرفقة: {len(payload.images)}",
     ]
     for mime, data in payload.images:
@@ -2462,22 +2468,22 @@ def nemotron_preview_text(rec: FileRecord, payload: NemotronPayload) -> str:
     return "\n".join(lines)
 
 
-def build_nemotron_request(payload: NemotronPayload) -> dict:
-    content: list = [{"type": "text", "text": payload.prompt}]
+def build_gemini_request(payload: GeminiPayload) -> dict:
+    """طلب Gemini generateContent: نص + صور inline_data."""
+    parts: list = [{"text": payload.prompt}]
     for mime, data in payload.images:
-        content.append({
-            "type": "image_url",
-            "image_url": {
-                "url": f"data:{mime};base64,"
-                       + base64.b64encode(data).decode("ascii")},
+        parts.append({
+            "inline_data": {
+                "mime_type": mime,
+                "data": base64.b64encode(data).decode("ascii")},
         })
     return {
-        "model": NEMOTRON_MODEL,
-        "messages": [{"role": "user", "content": content}],
-        "temperature": 0,
-        "max_tokens": 8192,  # التفكير يستهلك رموزًا قبل الجواب
-        "stream": False,
-        "reasoning_effort": "low",
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {
+            "temperature": 0,
+            "maxOutputTokens": 8192,
+            "responseMimeType": "application/json",
+        },
     }
 
 
@@ -2490,40 +2496,59 @@ def _clean_suggestion_name(value) -> str:
     return name
 
 
-def parse_nemotron_suggestion(data) -> dict:
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹",
+                               "01234567890123456789")
+
+
+def normalize_case_number(value) -> str:
+    """يثبّت رقم القضية بصيغة YY/NNNNN ويعالج انعكاس الاتجاه العربي.
+
+    النماذج البصرية قد ترجع الرقم منعكسًا (01234/26 بدل 26/01234)
+    بسبب اتجاه النص العربي، أو بأرقام عربية مشرقية، أو بشرطة/مسافة.
+    """
+    text = str(value or "").strip().translate(_ARABIC_DIGITS)
+    text = re.sub(r"[\s_\-–—]+", "/", text)
+    text = re.sub(r"/+", "/", text).strip("/")
+    m = re.fullmatch(r"(\d{2})/(\d{5})", text)
+    if m:
+        return f"{m.group(1)}/{m.group(2)}"
+    m = re.fullmatch(r"(\d{5})/(\d{2})", text)  # منعكس الاتجاه
+    if m:
+        return f"{m.group(2)}/{m.group(1)}"
+    return "غير محدد"
+
+
+def parse_gemini_suggestion(data) -> dict:
     """
     يتحقق محليًا من جواب النموذج: هيئة/قسم/نوع خارج قوائم التطبيق
     تُرفض إلى «غير محدد» حتى لا يخترع النموذج قسمًا غير موجود.
     """
     try:
-        content = data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError):
-        raise NemotronError("رد Nemotron بشكل غير متوقع") from None
-    if isinstance(content, list):  # أجزاء نصية محتملة
+        parts = data["candidates"][0]["content"]["parts"]
         content = "".join(
-            part.get("text", "") for part in content
+            part.get("text", "") for part in parts
             if isinstance(part, dict))
+    except (KeyError, IndexError, TypeError):
+        raise GeminiError("رد Gemini بشكل غير متوقع") from None
     match = re.search(r"\{.*\}", str(content or ""), re.DOTALL)
     if not match:
-        raise NemotronError("Nemotron لم يرجع JSON قابلًا للقراءة")
+        raise GeminiError("Gemini لم يرجع JSON قابلًا للقراءة")
     try:
         raw = json.loads(match.group(0))
     except json.JSONDecodeError:
-        raise NemotronError("JSON من Nemotron غير صالح") from None
+        raise GeminiError("JSON من Gemini غير صالح") from None
     if not isinstance(raw, dict):
-        raise NemotronError("JSON من Nemotron بشكل غير متوقع")
+        raise GeminiError("JSON من Gemini بشكل غير متوقع")
     court = str(raw.get("court") or "").strip()
-    if court not in nemotron_allowed_courts():
+    if court not in gemini_allowed_courts():
         court = "غير محدد"
     section = str(raw.get("section") or "").strip()
-    if section not in nemotron_allowed_sections():
+    if section not in gemini_allowed_sections():
         section = "غير محدد"
     doc_type = str(raw.get("doc_type") or "").strip()
-    if doc_type not in nemotron_allowed_doc_types():
+    if doc_type not in gemini_allowed_doc_types():
         doc_type = UNKNOWN_TYPE
-    case = str(raw.get("case_number") or "").strip()
-    if not re.fullmatch(r"\d{2}/\d{5}", case):
-        case = "غير محدد"
+    case = normalize_case_number(raw.get("case_number"))
     try:
         confidence = float(raw.get("confidence") or 0)
     except (TypeError, ValueError):
@@ -2535,18 +2560,23 @@ def parse_nemotron_suggestion(data) -> dict:
         "client": _clean_suggestion_name(raw.get("client")),
         "opponent": _clean_suggestion_name(raw.get("opponent")),
         "doc_type": doc_type,
+        "subject": str(raw.get("subject") or "غير محدد").strip()[:200],
+        "hearing_date": (str(raw.get("hearing_date") or "").strip()
+                         if re.fullmatch(r"\d{4}-\d{2}-\d{2}",
+                                         str(raw.get("hearing_date") or "").strip())
+                         else "غير محدد"),
         "confidence": max(0.0, min(1.0, confidence)),
         "evidence": str(raw.get("evidence") or "غير محدد").strip()[:300],
         "reason": str(raw.get("reason") or "").strip()[:300],
     }
 
 
-def append_nemotron_log(dest: Path, rec: FileRecord, kind: str,
+def append_gemini_log(dest: Path, rec: FileRecord, kind: str,
                         status: str) -> Path:
     """سجل محلي بكل إرسال، دون أي نسخة من المحتوى المرسل."""
     reports = Path(dest) / REPORTS_DIR
     reports.mkdir(parents=True, exist_ok=True)
-    path = reports / NEMOTRON_LOG_NAME
+    path = reports / GEMINI_LOG_NAME
     if not rec.sha256:
         try:
             rec.sha256 = sha256_of(rec.source)
@@ -2560,49 +2590,49 @@ def append_nemotron_log(dest: Path, rec: FileRecord, kind: str,
                              "النموذج", "نوع الحمولة", "الحالة"])
         writer.writerow([
             datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            rec.source.name, rec.sha256, NEMOTRON_MODEL, kind, status])
+            rec.source.name, rec.sha256, GEMINI_MODEL, kind, status])
     return path
 
 
-def nemotron_suggest(rec: FileRecord, payload: NemotronPayload,
+def gemini_suggest(rec: FileRecord, payload: GeminiPayload,
                      api_key: str, dest: Path, transport=None,
-                     timeout: int = NEMOTRON_TIMEOUT) -> dict:
+                     timeout: int = GEMINI_TIMEOUT) -> dict:
     """
-    يرسل الحمولة المعاينة سلفًا إلى NVIDIA ويرجع اقتراحًا متحققًا منه
+    يرسل الحمولة المعاينة سلفًا إلى Google Gemini ويرجع اقتراحًا متحققًا منه
     محليًا. يُسجَّل الإرسال محليًا نجاحًا أو فشلًا، بلا محتوى وبلا مفتاح.
     transport قابل للحقن في الاختبارات حتى لا يُتصل بالشبكة إطلاقًا.
     """
     key = (api_key or "").strip()
     if not key:
-        raise NemotronError(
-            "مفتاح NVIDIA API غير مضبوط — أدخله في خانة المساعد واحفظه أولًا")
+        raise GeminiError(
+            "مفتاح Gemini API غير مضبوط — أدخله في خانة المساعد واحفظه أولًا")
     headers = {
-        "Authorization": f"Bearer {key}",
+        "x-goog-api-key": key,
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
     send = transport or _mistral_http_transport
     try:
-        status, data = send(NEMOTRON_URL, headers,
-                            build_nemotron_request(payload), timeout)
+        status, data = send(GEMINI_URL, headers,
+                            build_gemini_request(payload), timeout)
     except (urllib.error.URLError, socket.timeout, TimeoutError, OSError):
-        append_nemotron_log(dest, rec, payload.kind, "فشل اتصال")
-        raise NemotronError(
-            "تعذّر الاتصال بـ NVIDIA (شبكة أو مهلة منتهية)") from None
+        append_gemini_log(dest, rec, payload.kind, "فشل اتصال")
+        raise GeminiError(
+            "تعذّر الاتصال بـ Google Gemini (شبكة أو مهلة منتهية)") from None
     if status != 200:
-        append_nemotron_log(dest, rec, payload.kind, f"خطأ HTTP {status}")
+        append_gemini_log(dest, rec, payload.kind, f"خطأ HTTP {status}")
         if status in (401, 403):
-            raise NemotronError(
-                "NVIDIA رفضت المفتاح (401/403) — المفتاح غير صالح أو منتهي")
+            raise GeminiError(
+                "Google رفضت المفتاح (401/403) — المفتاح غير صالح أو منتهي")
         if status == 429:
-            raise NemotronError("NVIDIA: تجاوز حد المعدل (429) — أعد لاحقًا")
-        raise NemotronError(f"NVIDIA أرجعت خطأ HTTP {status}")
+            raise GeminiError("Gemini: تجاوز حد المعدل/الحصة (429) — أعد لاحقًا")
+        raise GeminiError(f"Gemini أرجعت خطأ HTTP {status}")
     try:
-        suggestion = parse_nemotron_suggestion(data)
-    except NemotronError:
-        append_nemotron_log(dest, rec, payload.kind, "رد غير قابل للقراءة")
+        suggestion = parse_gemini_suggestion(data)
+    except GeminiError:
+        append_gemini_log(dest, rec, payload.kind, "رد غير قابل للقراءة")
         raise
-    append_nemotron_log(dest, rec, payload.kind, "اقتراح مستلم")
+    append_gemini_log(dest, rec, payload.kind, "اقتراح مستلم")
     return suggestion
 
 
@@ -2610,7 +2640,7 @@ def _classified_target_dir(dest: Path, cls: Classification) -> Path:
     return dest.joinpath(*classified_parts(cls))
 
 
-def apply_nemotron_suggestion(rec: FileRecord, suggestion: dict,
+def apply_gemini_suggestion(rec: FileRecord, suggestion: dict,
                               dest: Path, dry_run: bool) -> str:
     """
     تطبيق اقتراح قبله المستعمل صراحة: تحديث الحقول، وإن اكتملت
@@ -2640,9 +2670,11 @@ def apply_nemotron_suggestion(rec: FileRecord, suggestion: dict,
         cls.opponent = suggestion["opponent"]
     if suggestion["doc_type"] != UNKNOWN_TYPE:
         cls.doc_type = suggestion["doc_type"]
+    if suggestion.get("hearing_date") not in (None, "", "غير محدد"):
+        cls.hearing_date = suggestion["hearing_date"]
     cls.nature = NATURE_BY_SECTION.get(cls.section, cls.nature)
     cls.reasons.append(
-        f"اقتراح Nemotron قبله المستعمل (ثقة النموذج "
+        f"اقتراح Gemini قبله المستعمل (ثقة النموذج "
         f"{suggestion['confidence']:.0%}): {suggestion['evidence']}")
     complete = bool(cls.client and cls.case_number != UNKNOWN_CASE
                     and cls.court != UNKNOWN_COURT)
@@ -2765,10 +2797,10 @@ def run_gui() -> int:
     dry_var = tk.BooleanVar(value=True)  # التجربة أولًا افتراضيًا
     mistral_var = tk.BooleanVar(value=False)  # Mistral OCR مطفأ افتراضيًا
     waraqa_var = tk.BooleanVar(value=True)    # Waraqa المحلي مفعَّل افتراضيًا
-    # مساعد Nemotron: اختياري ومعطَّل افتراضيًا، ثانوي عند الالتباس فقط
-    nemotron_var = tk.BooleanVar(value=False)
-    nemotron_key_var = tk.StringVar()
-    ai_status_var = tk.StringVar(value="مساعد Nemotron معطَّل (القواعد المحلية هي الأصل).")
+    # مساعد Gemini: اختياري ومعطَّل افتراضيًا، ثانوي عند الالتباس فقط
+    gemini_var = tk.BooleanVar(value=False)
+    gemini_key_var = tk.StringVar()
+    ai_status_var = tk.StringVar(value="مساعد Gemini معطَّل (القواعد المحلية هي الأصل).")
     state = {"records": [], "source": None, "dest": None, "dry": True,
              "review": []}
 
@@ -2822,15 +2854,15 @@ def run_gui() -> int:
 
     ttk.Checkbutton(
         frame,
-        text=_gui_text("مساعد Nemotron البصري (NVIDIA) للملفات الملتبسة فقط "
+        text=_gui_text("مساعد Gemini البصري (Google) للملفات الملتبسة فقط "
              "— اختياري ومعطَّل افتراضيًا، ثانوي والقواعد المحلية هي الأصل؛ "
              "لا إرسال إلا بمعاينة وتحذير وضغطك لكل ملف"),
-        variable=nemotron_var).grid(row=7, column=0, columnspan=3,
+        variable=gemini_var).grid(row=7, column=0, columnspan=3,
                                      sticky="w", pady=(2, 2))
 
-    ttk.Label(frame, text=_gui_text("مفتاح NVIDIA API (يُحفظ مشفرًا في مخزن أسرار النظام):")).grid(
+    ttk.Label(frame, text=_gui_text("مفتاح Gemini API (يُحفظ مشفرًا في مخزن أسرار النظام):")).grid(
         row=8, column=0, sticky="e", pady=4)
-    ttk.Entry(frame, textvariable=nemotron_key_var, show="*").grid(
+    ttk.Entry(frame, textvariable=gemini_key_var, show="*").grid(
         row=8, column=1, sticky="ew", pady=4)
     key_btns = ttk.Frame(frame)
     key_btns.grid(row=8, column=2, padx=6)
@@ -2850,13 +2882,13 @@ def run_gui() -> int:
     log.tag_configure("rtl", justify="right")
     frame.rowconfigure(11, weight=1)
 
-    ttk.Label(frame, text=_gui_text("ملفات «للمراجعة» الملتبسة (اختر ملفًا ثم اطلب اقتراح Nemotron):")).grid(
+    ttk.Label(frame, text=_gui_text("ملفات «للمراجعة» الملتبسة (اختر ملفًا ثم اطلب اقتراح Gemini):")).grid(
         row=12, column=0, columnspan=3, sticky="w", pady=(6, 2))
     review_list = tk.Listbox(frame, height=5)
     review_list.grid(row=13, column=0, columnspan=3, sticky="ew", pady=2)
     ask_btn = ttk.Button(
         frame,
-        text=_gui_text("طلب اقتراح Nemotron للملف المختار (معاينة وتحذير قبل أي إرسال)"),
+        text=_gui_text("طلب اقتراح Gemini للملف المختار (معاينة وتحذير قبل أي إرسال)"),
         state="disabled")
     ask_btn.grid(row=14, column=0, columnspan=3, pady=(2, 6))
 
@@ -2866,28 +2898,28 @@ def run_gui() -> int:
         root.update_idletasks()
 
     def refresh_key_status():
-        if load_nemotron_key():
+        if load_gemini_key():
             ai_status_var.set(_gui_text(
-                "مفتاح NVIDIA API محفوظ مشفرًا. المساعد معطَّل حتى تفعّله، "
+                "مفتاح Gemini API محفوظ مشفرًا. المساعد معطَّل حتى تفعّله، "
                 "ولا إرسال إلا بمعاينة وضغطك لكل ملف ملتبس."))
         else:
             ai_status_var.set(_gui_text(
-                "مساعد Nemotron معطَّل (القواعد المحلية هي الأصل). "
-                "لاستعماله: فعّله، أدخل مفتاح NVIDIA API، واضغط «حفظ المفتاح»."))
+                "مساعد Gemini معطَّل (القواعد المحلية هي الأصل). "
+                "لاستعماله: فعّله، أدخل مفتاح Gemini API، واضغط «حفظ المفتاح»."))
 
     def save_key():
         try:
-            save_nemotron_key(nemotron_key_var.get())
-        except NemotronError as exc:
+            save_gemini_key(gemini_key_var.get())
+        except GeminiError as exc:
             messagebox.showerror(_gui_text(APP_NAME), _gui_text(str(exc)))
             return
-        nemotron_key_var.set("")  # لا يبقى المفتاح ظاهرًا في الواجهة
+        gemini_key_var.set("")  # لا يبقى المفتاح ظاهرًا في الواجهة
         refresh_key_status()
-        say("حُفظ مفتاح NVIDIA API مشفرًا في مخزن أسرار هذا الجهاز.")
+        say("حُفظ مفتاح Gemini API مشفرًا في مخزن أسرار هذا الجهاز.")
 
     def delete_key():
-        if delete_nemotron_key():
-            say("حُذف مفتاح NVIDIA API المحفوظ.")
+        if delete_gemini_key():
+            say("حُذف مفتاح Gemini API المحفوظ.")
         refresh_key_status()
 
     save_key_btn.config(command=save_key)
@@ -2906,7 +2938,7 @@ def run_gui() -> int:
 
     def show_suggestion(rec, suggestion):
         win = tk.Toplevel(root)
-        win.title(_gui_text("اقتراح Nemotron — اقتراح فقط، القرار لك"))
+        win.title(_gui_text("اقتراح Gemini — اقتراح فقط، القرار لك"))
         win.geometry("680x520")
         text = tk.Text(win, wrap="word")
         text.pack(fill="both", expand=True, padx=12, pady=12)
@@ -2929,7 +2961,7 @@ def run_gui() -> int:
         btns.pack(pady=10)
 
         def accept():
-            message = apply_nemotron_suggestion(
+            message = apply_gemini_suggestion(
                 rec, suggestion, state["dest"], state["dry"])
             say(message)
             write_reports(state["records"], state["dest"],
@@ -2944,11 +2976,11 @@ def run_gui() -> int:
         ttk.Button(btns, text=_gui_text("رفض — يبقى للمراجعة"),
                    command=win.destroy).pack(side="left", padx=6)
 
-    def ask_nemotron():
-        if not nemotron_var.get():
+    def ask_gemini():
+        if not gemini_var.get():
             messagebox.showwarning(
                 _gui_text(APP_NAME),
-                _gui_text("فعّل خانة مساعد Nemotron أولًا. هو اختياري "
+                _gui_text("فعّل خانة مساعد Gemini أولًا. هو اختياري "
                           "ومعطَّل افتراضيًا، والقواعد المحلية هي الأصل."))
             return
         selection = review_list.curselection()
@@ -2957,25 +2989,25 @@ def run_gui() -> int:
                                    _gui_text("اختر ملفًا ملتبسًا من قائمة «للمراجعة» أولًا."))
             return
         rec = state["review"][selection[0]]
-        api_key = load_nemotron_key()
+        api_key = load_gemini_key()
         if not api_key:
             messagebox.showwarning(
                 _gui_text(APP_NAME),
-                _gui_text("أدخل مفتاح NVIDIA API واحفظه أولًا "
+                _gui_text("أدخل مفتاح Gemini API واحفظه أولًا "
                           "(يُحفظ مشفرًا في مخزن أسرار جهازك)."))
             return
         try:
-            payload = build_nemotron_payload(rec)
-        except NemotronError as exc:
+            payload = build_gemini_payload(rec)
+        except GeminiError as exc:
             messagebox.showerror(_gui_text(APP_NAME), _gui_text(str(exc)))
             return
         # معاينة دقيقة وتحذير صريح قبل أي إرسال — لا إرسال صامت أبدًا
         win = tk.Toplevel(root)
-        win.title(_gui_text("معاينة ما سيُرسَل إلى NVIDIA — تحذير"))
+        win.title(_gui_text("معاينة ما سيُرسَل إلى Google Gemini — تحذير"))
         win.geometry("760x620")
         text = tk.Text(win, wrap="word")
         text.pack(fill="both", expand=True, padx=12, pady=12)
-        text.insert("end", _gui_text(nemotron_preview_text(rec, payload)))
+        text.insert("end", _gui_text(gemini_preview_text(rec, payload)))
         text.config(state="disabled")
         btns = ttk.Frame(win)
         btns.pack(pady=10)
@@ -2984,9 +3016,9 @@ def run_gui() -> int:
             win.destroy()
             ask_btn.config(state="disabled")
             ai_status_var.set(_gui_text(
-                "الآن نموذج Nemotron يستعمل الذكاء الاصطناعي في فحص "
+                "الآن نموذج Gemini يستعمل الذكاء الاصطناعي في فحص "
                 f"الملف «{rec.source.name}» من أجل أرشفته…"))
-            say(f"الآن نموذج Nemotron يفحص بالذكاء الاصطناعي: {rec.source.name}")
+            say(f"الآن نموذج Gemini يفحص بالذكاء الاصطناعي: {rec.source.name}")
             progress_bar.config(mode="indeterminate")
             progress_bar.start(12)
             import queue
@@ -2995,9 +3027,9 @@ def run_gui() -> int:
 
             def worker():
                 try:
-                    results.put(("ok", nemotron_suggest(
+                    results.put(("ok", gemini_suggest(
                         rec, payload, api_key, state["dest"])))
-                except NemotronError as exc:
+                except GeminiError as exc:
                     results.put(("error", str(exc)))
                 except Exception as exc:  # noqa: BLE001
                     results.put(("error", f"خطأ غير متوقع ({type(exc).__name__})"))
@@ -3014,23 +3046,23 @@ def run_gui() -> int:
                 progress_bar.config(mode="determinate", value=0)
                 ask_btn.config(state="normal")
                 if kind == "error":
-                    ai_status_var.set(_gui_text(f"مساعد Nemotron: {value}"))
-                    say(f"مساعد Nemotron: {value}")
+                    ai_status_var.set(_gui_text(f"مساعد Gemini: {value}"))
+                    say(f"مساعد Gemini: {value}")
                     messagebox.showerror(_gui_text(APP_NAME), _gui_text(value))
                 else:
                     ai_status_var.set(_gui_text(
-                        "وصل اقتراح Nemotron. راجعه واقبله أو ارفضه — "
+                        "وصل اقتراح Gemini. راجعه واقبله أو ارفضه — "
                         "لا تصنيف نهائي إلا بقبولك."))
                     show_suggestion(rec, value)
 
             root.after(200, poll)
 
-        ttk.Button(btns, text=_gui_text("إرسال الآن إلى NVIDIA"),
+        ttk.Button(btns, text=_gui_text("إرسال الآن إلى Google Gemini"),
                    command=send_now).pack(side="left", padx=6)
         ttk.Button(btns, text=_gui_text("إلغاء — لا ترسل شيئًا"),
                    command=win.destroy).pack(side="left", padx=6)
 
-    ask_btn.config(command=ask_nemotron)
+    ask_btn.config(command=ask_gemini)
 
     def start():
         source, dest = src_var.get().strip(), dst_var.get().strip()
@@ -3065,7 +3097,7 @@ def run_gui() -> int:
             refresh_review()
             if state["review"]:
                 say(f"ملفات ملتبسة للمراجعة: {len(state['review'])} — "
-                    "يمكنك اختيار ملف وطلب اقتراح Nemotron إن فعّلت "
+                    "يمكنك اختيار ملف وطلب اقتراح Gemini إن فعّلت "
                     "المساعد، بمعاينة وتحذير قبل أي إرسال.")
             csv_path, html_path = write_reports(
                 records, Path(dest), Path(source), dry_var.get())
