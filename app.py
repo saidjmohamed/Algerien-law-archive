@@ -57,7 +57,7 @@ from datetime import datetime
 from pathlib import Path
 
 APP_NAME = "منظّم أرشيف مكتب المحاماة"
-VERSION = "0.9.0"
+VERSION = "0.9.1"
 
 # Mistral OCR (اختياري، مطفأ افتراضيًا) — انظر التحذير في README
 MISTRAL_OCR_URL = "https://api.mistral.ai/v1/ocr"
@@ -1420,9 +1420,50 @@ def find_duplicates(files: list[Path]) -> tuple[dict[Path, Path],
     return duplicates, full_hashes
 
 
-def safe_component(name: str) -> str:
+def safe_component(name: str, max_len: int = 60) -> str:
     name = re.sub(r'[\\/:*?"<>|]', "-", name).strip(" .")
+    if len(name) > max_len:
+        # تقصير آمن: نحتفظ برقم القضية إن وجد داخل الاسم
+        ms = re.findall(r"\d{2}[-/]\d{5}", name)
+        m = ms[-1] if ms else None
+        keep = ("-" + m.replace("/", "-")) if m else ""
+        name = name[:max_len - len(keep) - 1].rstrip(" .-_") + "…" + keep
     return name or "غير محدد"
+
+
+MAX_DEST_PATH = 240  # تحت حد ويندوز 260 بهامش لOneDrive ولواحق التكرار
+
+def shorten_dest(dest: Path, parts: list[str], filename: str) -> tuple[Path, str]:
+    """يقصّر أطول المكوّنات حتى يدخل المسار الكامل تحت الحد،
+    مع الحفاظ على مكوّن رقم القضية وامتداد الملف ورقم القضية فيه."""
+    parts = [safe_component(x) for x in parts]
+    stem, suffix = Path(filename).stem, Path(filename).suffix
+    stem = safe_component(stem, 80)
+    def total():
+        return len(str(dest)) + sum(len(x) + 1 for x in parts) + len(stem) + len(suffix) + 1
+    while total() > MAX_DEST_PATH:
+        # أطول مكوّن قابل للتقصير (ليس رقم قضية وحده)
+        cands = [(len(x), i) for i, x in enumerate(parts)
+                 if len(x) > 18 and not re.fullmatch(r"\d{2,4}-\d{3,6}", x)]
+        if cands and max(cands)[0] >= len(stem):
+            i = max(cands)[1]
+            parts[i] = safe_component(parts[i], max(18, len(parts[i]) - 10))
+        elif len(stem) > 24:
+            stem = safe_component(stem, max(24, len(stem) - 10))
+        elif cands:
+            i = max(cands)[1]
+            parts[i] = safe_component(parts[i], max(12, len(parts[i]) - 6))
+        else:
+            break
+    return dest.joinpath(*parts) if parts else dest, stem + suffix
+
+
+def copy_safely(src: Path, dest: Path, parts: list[str], filename: str) -> Path:
+    target_dir, name = shorten_dest(dest, parts, filename)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = unique_dest(target_dir, name)
+    shutil.copy2(src, target)  # نسخ فقط — الأصل لا يُلمس
+    return target
 
 
 def unique_dest(dest_dir: Path, filename: str) -> Path:
@@ -1652,11 +1693,13 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
             if dry_run:
                 rec.destination = str(dup_dir / path.name)
             else:
-                dup_dir.mkdir(parents=True, exist_ok=True)
-                target = unique_dest(dup_dir, path.name)
-                shutil.copy2(path, target)
-                rec.destination = str(target)
-                rec.new_name = target.name
+                try:
+                    target = copy_safely(path, dest, [DUPLICATES_DIR], path.name)
+                    rec.destination = str(target)
+                    rec.new_name = target.name
+                except OSError as exc:
+                    rec.status = "خطأ"
+                    rec.classification.review_reason = f"تعذر نسخ المكرر: {exc}"
             records.append(rec)
             continue
 
@@ -1725,11 +1768,11 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
         if len(text.strip()) < 20:
             rec.status = "للمراجعة"
             cls.review_reason = "غير مقروءة أو بلا نص مستخرج"
-            target_dir = dest / REVIEW_UNREADABLE
+            target_parts = [REVIEW_UNREADABLE]
         elif cls.case_number == UNKNOWN_CASE:
             rec.status = "للمراجعة"
             cls.review_reason = "بدون رقم قضية معلوم"
-            target_dir = dest / REVIEW_NO_CASE
+            target_parts = [REVIEW_NO_CASE]
         elif not cls.client:
             rec.status = "للمراجعة"
             known = next((r for r in cls.reasons
@@ -1738,24 +1781,28 @@ def organize(source: Path, dest: Path, dry_run: bool = False,
                 "أطراف معلومة لكن لا عبارة تأسس/تمثيل تحدد الموكل — "
                 + known if known else
                 "بدون اسم موكل مؤكد بعبارة تأسس/تمثيل (في حق/الموكل/لفائدة)")
-            target_dir = dest / REVIEW_NO_CLIENT
+            target_parts = [REVIEW_NO_CLIENT]
         elif cls.court == UNKNOWN_COURT or cls.needs_review or rec.force_review:
             rec.status = "للمراجعة"
             cls.review_reason = "محكمة غير مؤكدة أو ثقة ضعيفة"
-            target_dir = dest / REVIEW_NEEDS
+            target_parts = [REVIEW_NEEDS]
         else:
             rec.status = "مصنف"
-            target_dir = dest.joinpath(*classified_parts(cls))
+            target_parts = classified_parts(cls)
 
         rec.new_name = proposed_name(path, cls)
         if dry_run:
-            rec.destination = str(target_dir / rec.new_name)
+            d, n = shorten_dest(dest, target_parts, rec.new_name)
+            rec.destination = str(d / n); rec.new_name = n
         else:
-            target_dir.mkdir(parents=True, exist_ok=True)
-            target = unique_dest(target_dir, rec.new_name)
-            shutil.copy2(path, target)   # نسخ فقط — الأصل لا يُلمس
-            rec.destination = str(target)
-            rec.new_name = target.name
+            try:
+                target = copy_safely(path, dest, target_parts, rec.new_name)
+                rec.destination = str(target)
+                rec.new_name = target.name
+            except OSError as exc:
+                # خطأ ملف واحد (مسار طويل/صلاحية) لا يوقف التشغيل كله
+                rec.status = "خطأ"
+                cls.review_reason = f"تعذر النسخ وبقي الأصل في مكانه: {exc}"
 
     return records
 
@@ -2689,14 +2736,18 @@ def apply_gemini_suggestion(rec: FileRecord, suggestion: dict,
         if not dry_run:
             _save_client_registry(dest, registry)
     cls.client_number = registry[cls.client]
-    target_dir = _classified_target_dir(dest, cls)
     rec.new_name = proposed_name(rec.source, cls)
+    target_dir, short_name = shorten_dest(dest, classified_parts(cls), rec.new_name)
+    rec.new_name = short_name
     old_copy = Path(rec.destination) if rec.destination else None
     if dry_run:
         rec.destination = str(target_dir / rec.new_name)
         rec.status = "مصنف"
         return "قُبل الاقتراح: صار الملف مصنفًا في خطة التجربة."
-    target_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return f"تعذر إنشاء مجلد الوجهة وبقي الملف للمراجعة: {exc}"
     target = unique_dest(target_dir, rec.new_name)
     if old_copy and old_copy.exists() and old_copy.resolve() != target.resolve():
         shutil.move(str(old_copy), str(target))  # نسخة التطبيق، لا الأصل
